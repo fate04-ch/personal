@@ -1,0 +1,532 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Sidebar from '../components/Sidebar.astro';
+import MobileNav from '../components/MobileNav.astro';
+import Icon from '../components/Icon.astro';
+import { getEnv, getProfile, listNotes, listPhotos, listProjects } from '../lib/db';
+import { isAuthenticated } from '../lib/auth';
+
+const env = getEnv(Astro.locals);
+const [profile, projects, notes, photos, isAdmin] = await Promise.all([
+  getProfile(env),
+  listProjects(env),
+  listNotes(env),
+  listPhotos(env),
+  isAuthenticated(env, Astro.cookies),
+]);
+
+const dynamicCategories = Array.from(new Set(projects.map((p) => p.category).filter(Boolean)));
+const categories = ['全部', ...(dynamicCategories.length > 0 ? dynamicCategories : ['网页', '工具', '小实验'])];
+---
+
+<BaseLayout title={profile.siteTitle} description={profile.siteDescription}>
+  <div id="top"></div>
+  <MobileNav profile={profile} isAdmin={isAdmin} />
+
+  <div class="mx-auto max-w-[1060px] px-5 py-10 sm:px-8 lg:px-10 lg:py-20">
+    <div class="flex flex-col gap-12 lg:flex-row lg:items-start lg:gap-20">
+      <!-- Left Quiet Column -->
+      <Sidebar profile={profile} isAdmin={isAdmin} />
+
+      <!-- Right Editorial Flow -->
+      <main class="min-w-0 flex-1 max-w-[680px] space-y-16 lg:space-y-20">
+        <!-- 1. Recent Updates (with optional intro if configured in /admin) -->
+        <section id="about" data-section="about" class="scroll-mt-24 lg:scroll-mt-16">
+          {profile.intro.length > 0 && (
+            <div class="mb-10 space-y-4 border-b hairline pb-8 text-[17px] leading-[1.95] text-stone-700 dark:text-stone-300">
+              {profile.intro.map((paragraph) => (
+                <p>{paragraph}</p>
+              ))}
+            </div>
+          )}
+
+          {profile.updates.length > 0 && (
+            <div>
+              <div class="flex items-baseline justify-between gap-4 border-b hairline pb-3">
+                <h2 class="font-serif text-[22px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+                  近况
+                </h2>
+                {isAdmin && (
+                  <a
+                    href="/admin?tab=profile"
+                    class="no-print text-[13px] text-stone-400 transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+                  >
+                    编辑
+                  </a>
+                )}
+              </div>
+              <ul class="mt-4 space-y-3 text-[15.5px] leading-[1.85]">
+                {profile.updates.map((item) => (
+                  <li class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-5">
+                    <span class="shrink-0 text-[13px] text-stone-400 tabular-nums sm:w-16 dark:text-stone-500">
+                      {item.date}
+                    </span>
+                    <span class="text-stone-600 dark:text-stone-300">{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <!-- 2. Portfolio Works -->
+        <section id="projects" data-section="projects" class="scroll-mt-24 lg:scroll-mt-16">
+          <div class="flex flex-wrap items-baseline justify-between gap-4 border-b hairline pb-3">
+            <div class="flex items-baseline gap-3">
+              <h2 class="font-serif text-[22px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+                作品
+              </h2>
+              {isAdmin && (
+                <a
+                  href="/admin?tab=projects&new=1"
+                  class="no-print text-[13px] text-stone-400 transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+                >
+                  + 新增
+                </a>
+              )}
+            </div>
+
+            <div class="no-print flex items-center gap-4 text-[13px]" role="tablist" aria-label="作品筛选">
+              {categories.map((category, index) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={index === 0 ? 'true' : 'false'}
+                  data-filter-btn={category}
+                  class:list={[
+                    'cursor-pointer pb-0.5 transition-colors',
+                    index === 0
+                      ? 'border-b border-stone-900 font-medium text-stone-900 dark:border-stone-100 dark:text-stone-100'
+                      : 'text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300',
+                  ]}
+                >
+                  {category}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {projects.length === 0 ? (
+            <p class="py-8 text-[14.5px] text-stone-400 dark:text-stone-500">
+              还没有添加作品。
+            </p>
+          ) : (
+            <div class="divide-y divide-[#ebe9e4] dark:divide-[#242320]">
+              {projects.map((project) => (
+                <article
+                  data-project-row
+                  data-category={project.category}
+                  class="group py-5 transition-colors"
+                >
+                  <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <div class="flex items-baseline gap-2.5">
+                      <h3 class="font-serif text-lg font-semibold text-stone-900 dark:text-stone-100">
+                        <a
+                          href={`/projects/${project.slug}`}
+                          class="transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+                        >
+                          {project.title}
+                        </a>
+                      </h3>
+                      <span class="text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
+                        {project.year}
+                      </span>
+                    </div>
+
+                    <div class="no-print flex items-center gap-3.5 text-[13px] text-stone-400 dark:text-stone-500">
+                      {project.demoUrl && (
+                        <a
+                          href={project.demoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="transition-colors hover:text-stone-900 dark:hover:text-stone-100"
+                        >
+                          体验 ↗
+                        </a>
+                      )}
+                      {project.githubUrl && (
+                        <a
+                          href={project.githubUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="transition-colors hover:text-stone-900 dark:hover:text-stone-100"
+                        >
+                          源码
+                        </a>
+                      )}
+                      <a
+                        href={`/projects/${project.slug}`}
+                        class="text-stone-600 transition-colors hover:text-[#8f4f2d] dark:text-stone-300 dark:hover:text-[#d89b74]"
+                      >
+                        记录 →
+                      </a>
+                    </div>
+                  </div>
+
+                  {project.summary && (
+                    <p class="mt-2 text-[15.5px] leading-[1.85] text-stone-600 dark:text-stone-300">
+                      {project.summary}
+                    </p>
+                  )}
+
+                  {project.stack && (
+                    <p class="mt-2 text-[13px] text-stone-400 dark:text-stone-500">
+                      {project.stack}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <!-- 3. Photos / 随拍 -->
+        <section id="photos" data-section="photos" class="scroll-mt-24 lg:scroll-mt-16">
+          <div class="flex items-baseline justify-between gap-4 border-b hairline pb-3">
+            <div class="flex items-baseline gap-3">
+              <h2 class="font-serif text-[22px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+                随拍
+              </h2>
+              {isAdmin && (
+                <a
+                  href="/admin?tab=photos"
+                  class="no-print text-[13px] text-stone-400 transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+                >
+                  + 上传
+                </a>
+              )}
+            </div>
+            <span class="text-[13px] text-stone-400 dark:text-stone-500">
+              点开可看大图
+            </span>
+          </div>
+
+          {photos.length === 0 ? (
+            <p class="py-8 text-[14.5px] text-stone-400 dark:text-stone-500">
+              还没有上传随拍照片。
+            </p>
+          ) : (
+            <div class="mt-6 grid gap-x-5 gap-y-7 sm:grid-cols-2">
+              {photos.map((photo, index) => (
+                <figure class="group">
+                  <button
+                    type="button"
+                    data-gallery-item={index}
+                    data-photo-src={photo.src}
+                    data-photo-title={photo.title}
+                    data-photo-place={photo.place}
+                    data-photo-date={photo.date}
+                    data-photo-note={photo.note}
+                    class="block w-full cursor-pointer overflow-hidden rounded-[3px] bg-stone-100 text-left dark:bg-stone-900"
+                  >
+                    <img
+                      src={photo.src}
+                      alt={photo.title}
+                      loading="lazy"
+                      class="aspect-[3/2] w-full object-cover transition duration-500 ease-out group-hover:scale-[1.02]"
+                    />
+                  </button>
+                  <figcaption class="mt-2.5 flex items-baseline justify-between gap-2">
+                    <span class="text-[14.5px] text-stone-800 dark:text-stone-200">
+                      {photo.title}
+                    </span>
+                    <span class="shrink-0 text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
+                      {[photo.place, photo.date].filter(Boolean).join(' · ')}
+                    </span>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <!-- 4. Life & Hobbies -->
+        <section id="life" data-section="life" class="scroll-mt-24 lg:scroll-mt-16">
+          <div class="flex items-baseline justify-between gap-4 border-b hairline pb-3">
+            <h2 class="font-serif text-[22px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+              平时喜欢
+            </h2>
+            {isAdmin && (
+              <a
+                href="/admin?tab=profile"
+                class="no-print text-[13px] text-stone-400 transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+              >
+                编辑
+              </a>
+            )}
+          </div>
+
+          <dl class="divide-y divide-[#ebe9e4] dark:divide-[#242320]">
+            {profile.lifeRows.map((row) => (
+              <div class="grid gap-1 py-4 sm:grid-cols-[96px_1fr] sm:gap-6">
+                <dt class="text-[14.5px] text-stone-400 dark:text-stone-500">
+                  {row.label}
+                </dt>
+                <dd class="text-[15.5px] leading-[1.85] text-stone-700 dark:text-stone-300">
+                  {row.content}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <!-- 5. Experience -->
+        <section id="experience" data-section="experience" class="scroll-mt-24 lg:scroll-mt-16">
+          <div class="flex items-baseline justify-between gap-4 border-b hairline pb-3">
+            <h2 class="font-serif text-[22px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+              经历
+            </h2>
+            <a
+              href="/cv"
+              class="no-print text-[13px] text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+            >
+              可打印简历 ↗
+            </a>
+          </div>
+
+          <div class="mt-5 space-y-6">
+            {profile.experience.map((item) => (
+              <div class="grid gap-1 sm:grid-cols-[132px_1fr] sm:gap-6">
+                <div class="text-[13px] text-stone-400 tabular-nums sm:pt-1 dark:text-stone-500">
+                  {item.period}
+                </div>
+                <div>
+                  <p class="text-base font-medium text-stone-900 dark:text-stone-100">
+                    {item.role}
+                    <span class="mx-1.5 font-normal text-stone-300 dark:text-stone-600">/</span>
+                    <span class="font-normal text-stone-600 dark:text-stone-400">{item.org}</span>
+                  </p>
+                  <p class="mt-1 text-[15.5px] leading-[1.85] text-stone-600 dark:text-stone-400">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {profile.toolbox.length > 0 && (
+            <div class="mt-7 border-t hairline pt-4 text-[13px] text-stone-400 dark:text-stone-500">
+              <span class="mr-3 text-stone-500 dark:text-stone-400">常用工具</span>
+              <span>{profile.toolbox.join(' · ')}</span>
+            </div>
+          )}
+        </section>
+
+        <!-- 6. Writing / 随笔 -->
+        <section id="writing" data-section="writing" class="scroll-mt-24 lg:scroll-mt-16">
+          <div class="flex items-baseline justify-between gap-4 border-b hairline pb-3">
+            <h2 class="font-serif text-[22px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+              随笔
+            </h2>
+            {isAdmin && (
+              <a
+                href="/admin?tab=notes&new=1"
+                class="no-print text-[13px] text-stone-400 transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+              >
+                + 写一篇
+              </a>
+            )}
+          </div>
+
+          {notes.length === 0 ? (
+            <p class="py-8 text-[14.5px] text-stone-400 dark:text-stone-500">
+              还没有发布随笔。
+            </p>
+          ) : (
+            <ul class="divide-y divide-[#ebe9e4] dark:divide-[#242320]">
+              {notes.map((note) => (
+                <li>
+                  <a
+                    href={`/notes/${note.slug}`}
+                    class="group flex flex-col justify-between gap-1 py-4 sm:flex-row sm:items-baseline sm:gap-6"
+                  >
+                    <span class="text-base text-stone-800 transition-colors group-hover:text-[#8f4f2d] dark:text-stone-200 dark:group-hover:text-[#d89b74]">
+                      {note.title}
+                    </span>
+                    <span class="shrink-0 text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
+                      {[note.topic, note.date].filter(Boolean).join(' · ')}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <!-- Quiet Footer & Contact -->
+        <footer class="border-t hairline pt-8 pb-4 text-[14.5px] leading-relaxed text-stone-500 dark:text-stone-400">
+          <p>
+            如果你想聊点什么——无论是算法研究、项目合作还是日常交流——都可以直接写信到{' '}
+            <button
+              type="button"
+              data-copy-text={profile.email}
+              data-copy-toast={`已复制邮箱：${profile.email}`}
+              class="text-link cursor-pointer text-[14.5px] text-stone-800 dark:text-stone-200"
+            >
+              {profile.email}
+            </button>
+            。
+          </p>
+          <p class="mt-4 text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
+            © {new Date().getFullYear()} {profile.name} · 更新于 {profile.lastUpdated}
+          </p>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- Minimal Darkroom Photo Lightbox -->
+  <div
+    id="gallery-lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightbox-title"
+    class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/82 p-4 backdrop-blur-xs sm:p-8"
+  >
+    <div class="relative w-full max-w-3xl">
+      <button
+        type="button"
+        id="lightbox-close"
+        aria-label="关闭大图"
+        class="absolute -top-10 right-0 inline-flex cursor-pointer items-center gap-1 text-[13px] text-stone-300 transition-colors hover:text-white"
+      >
+        <span>关闭</span>
+        <Icon name="close" class="h-4 w-4" />
+      </button>
+
+      <img
+        id="lightbox-img"
+        src=""
+        alt=""
+        class="max-h-[72vh] w-full rounded-[3px] object-contain bg-stone-950"
+      />
+
+      <div class="mt-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
+        <div>
+          <h3 id="lightbox-title" class="font-serif text-lg text-stone-100"></h3>
+          <p id="lightbox-note" class="mt-1 text-[15px] text-stone-400"></p>
+        </div>
+        <span id="lightbox-meta" class="shrink-0 text-[13px] text-stone-500 tabular-nums"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal vanilla JS: category filter, photo lightbox, subtle ScrollSpy -->
+  <script is:inline>
+    (() => {
+      // 1. Project category filter
+      const filterButtons = Array.from(document.querySelectorAll('[data-filter-btn]'));
+      const projectRows = Array.from(document.querySelectorAll('[data-project-row]'));
+
+      const setActiveCategory = (activeCat) => {
+        filterButtons.forEach((btn) => {
+          const active = btn.getAttribute('data-filter-btn') === activeCat;
+          btn.setAttribute('aria-selected', String(active));
+          btn.className = active
+            ? 'cursor-pointer pb-0.5 transition-colors border-b border-stone-900 font-medium text-stone-900 dark:border-stone-100 dark:text-stone-100'
+            : 'cursor-pointer pb-0.5 transition-colors text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300';
+        });
+
+        projectRows.forEach((row) => {
+          const cat = row.getAttribute('data-category');
+          row.classList.toggle('hidden', activeCat !== '全部' && cat !== activeCat);
+        });
+      };
+
+      filterButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setActiveCategory(btn.getAttribute('data-filter-btn') || '全部');
+        });
+      });
+
+      // 2. Darkroom photo lightbox
+      const lightbox = document.getElementById('gallery-lightbox');
+      const lightboxClose = document.getElementById('lightbox-close');
+      const lightboxImg = document.getElementById('lightbox-img');
+      const lightboxTitle = document.getElementById('lightbox-title');
+      const lightboxNote = document.getElementById('lightbox-note');
+      const lightboxMeta = document.getElementById('lightbox-meta');
+
+      const closeLightbox = () => {
+        if (!lightbox) return;
+        lightbox.classList.add('hidden');
+        lightbox.classList.remove('flex');
+        document.body.style.overflow = '';
+      };
+
+      document.querySelectorAll('[data-gallery-item]').forEach((item) => {
+        item.addEventListener('click', () => {
+          if (!lightbox || !lightboxImg) return;
+          const title = item.getAttribute('data-photo-title') || '';
+          lightboxImg.setAttribute('src', item.getAttribute('data-photo-src') || '');
+          lightboxImg.setAttribute('alt', title);
+          if (lightboxTitle) lightboxTitle.textContent = title;
+          if (lightboxNote) lightboxNote.textContent = item.getAttribute('data-photo-note') || '';
+          if (lightboxMeta) {
+            const p = item.getAttribute('data-photo-place') || '';
+            const d = item.getAttribute('data-photo-date') || '';
+            lightboxMeta.textContent = [p, d].filter(Boolean).join(' · ');
+          }
+          lightbox.classList.remove('hidden');
+          lightbox.classList.add('flex');
+          document.body.style.overflow = 'hidden';
+        });
+      });
+
+      lightboxClose?.addEventListener('click', closeLightbox);
+      lightbox?.addEventListener('click', (e) => {
+        if (e.target === lightbox) closeLightbox();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeLightbox();
+      });
+
+      // 3. Deterministic sidebar ScrollSpy
+      const navLinks = Array.from(document.querySelectorAll('[data-nav-link]'));
+      const sections = Array.from(document.querySelectorAll('[data-section]'));
+
+      const setActiveNav = (id) => {
+        navLinks.forEach((link) => {
+          link.setAttribute('data-active', String(link.getAttribute('data-nav-link') === id));
+        });
+      };
+
+      const syncActiveSection = () => {
+        if (sections.length === 0) return;
+        const scrollY = window.scrollY;
+        const nearBottom = window.innerHeight + scrollY >= document.documentElement.scrollHeight - 40;
+        if (nearBottom) {
+          setActiveNav(sections[sections.length - 1].getAttribute('data-section'));
+          return;
+        }
+        if (scrollY < 80) {
+          setActiveNav(sections[0].getAttribute('data-section'));
+          return;
+        }
+        let current = sections[0].getAttribute('data-section');
+        for (const sec of sections) {
+          if (sec.getBoundingClientRect().top <= 160) {
+            current = sec.getAttribute('data-section');
+          }
+        }
+        setActiveNav(current);
+      };
+
+      let ticking = false;
+      window.addEventListener(
+        'scroll',
+        () => {
+          if (!ticking) {
+            ticking = true;
+            window.requestAnimationFrame(() => {
+              syncActiveSection();
+              ticking = false;
+            });
+          }
+        },
+        { passive: true }
+      );
+      syncActiveSection();
+    })();
+  </script>
+</BaseLayout>

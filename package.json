@@ -1,0 +1,28 @@
+{
+  "name": "personal-homepage",
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler dev",
+    "deploy": "astro build && wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply personal-homepage-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply personal-homepage-db --remote",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "^12.6.13",
+    "@tailwindcss/typography": "^0.5.16",
+    "@tailwindcss/vite": "^4.1.0",
+    "astro": "^5.7.0",
+    "marked": "^18.4.0",
+    "sanitize-html": "^2.18.2",
+    "tailwindcss": "^4.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "@types/sanitize-html": "^2.16.2",
+    "wrangler": "4.59.2"
+  }
+}

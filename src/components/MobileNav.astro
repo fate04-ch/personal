@@ -1,0 +1,51 @@
+---
+import type { SiteProfile } from '../lib/db';
+import Icon from './Icon.astro';
+
+interface Props {
+  profile: SiteProfile;
+  isAdmin?: boolean;
+}
+
+const { profile, isAdmin = false } = Astro.props;
+
+const links = [
+  { href: '#projects', label: '作品' },
+  { href: '#photos', label: '随拍' },
+  { href: '#life', label: '生活' },
+  { href: '#writing', label: '随笔' },
+  { href: '/cv', label: '简历' },
+  { href: '/admin', label: isAdmin ? '后台' : '管理' },
+];
+---
+
+<header class="no-print sticky top-0 z-30 border-b hairline bg-[#fcfcfa]/92 backdrop-blur-sm lg:hidden dark:bg-[#121211]/92">
+  <div class="mx-auto flex max-w-2xl items-center justify-between px-5 py-3.5">
+    <a href="#top" class="font-serif text-lg font-semibold text-stone-900 dark:text-stone-100">
+      {profile.name}
+    </a>
+
+    <div class="flex items-center gap-3.5 text-[13px] text-stone-500 dark:text-stone-400">
+      <nav aria-label="快捷导航" class="flex items-center gap-3">
+        {links.map((item) => (
+          <a href={item.href} class="transition-colors hover:text-stone-900 dark:hover:text-stone-100">
+            {item.label}
+          </a>
+        ))}
+      </nav>
+      <button
+        type="button"
+        data-theme-toggle
+        aria-label="切换明暗主题"
+        class="inline-flex h-6 w-6 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-100"
+      >
+        <span data-icon-sun class="hidden">
+          <Icon name="sun" class="h-3.5 w-3.5" />
+        </span>
+        <span data-icon-moon>
+          <Icon name="moon" class="h-3.5 w-3.5" />
+        </span>
+      </button>
+    </div>
+  </div>
+</header>

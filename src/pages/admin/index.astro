@@ -1,0 +1,1629 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Icon from '../../components/Icon.astro';
+import { isAuthenticated } from '../../lib/auth';
+import { currentYearMonth, getEnv, getProfile, listNotes, listPhotos, listProjects } from '../../lib/db';
+
+const env = getEnv(Astro.locals);
+const [loggedIn, profile] = await Promise.all([
+  isAuthenticated(env, Astro.cookies),
+  getProfile(env),
+]);
+
+const initialPayload = loggedIn
+  ? {
+      profile,
+      notes: await listNotes(env),
+      projects: await listProjects(env),
+      photos: await listPhotos(env),
+      todayYm: currentYearMonth(),
+    }
+  : null;
+
+const serializedPayload = initialPayload
+  ? JSON.stringify(initialPayload).replace(/</g, '\\u003c')
+  : '';
+---
+
+<BaseLayout title={`内容管理 — ${profile.name}`} description="个人主页写作与内容管理后台">
+  {!loggedIn ? (
+    <!-- Login View -->
+    <div class="mx-auto flex min-h-screen max-w-[420px] flex-col justify-center px-6 py-16">
+      <div class="mb-10 flex items-center justify-between text-[13px] text-stone-500 dark:text-stone-400">
+        <a href="/" class="inline-flex items-center gap-1 transition-colors hover:text-stone-900 dark:hover:text-stone-100">
+          <Icon name="chevron-left" class="h-3.5 w-3.5" />
+          <span>返回主页</span>
+        </a>
+        <button
+          type="button"
+          data-theme-toggle
+          aria-label="切换明暗主题"
+          class="inline-flex h-6 w-6 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-100"
+        >
+          <span data-icon-sun class="hidden">
+            <Icon name="sun" class="h-3.5 w-3.5" />
+          </span>
+          <span data-icon-moon>
+            <Icon name="moon" class="h-3.5 w-3.5" />
+          </span>
+        </button>
+      </div>
+
+      <h1 class="font-serif text-[28px] font-semibold tracking-wide text-stone-900 dark:text-stone-100">
+        内容管理
+      </h1>
+      <p class="mt-2.5 text-[14.5px] leading-[1.8] text-stone-500 dark:text-stone-400">
+        输入密码登录后，即可在网页里直接写随笔、增删作品、上传随拍照片和修改个人资料。
+      </p>
+
+      <form id="login-form" class="mt-8 space-y-4">
+        <div>
+          <label for="login-password" class="block text-[13px] text-stone-500 dark:text-stone-400">
+            管理密码
+          </label>
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            required
+            autofocus
+            autocomplete="current-password"
+            placeholder="请输入密码"
+            class="mt-2 w-full rounded-md border border-[#dedcd6] bg-white px-3.5 py-2.5 text-[15px] text-stone-900 transition outline-none focus:border-stone-700 dark:border-[#2e2d29] dark:bg-[#191917] dark:text-stone-100 dark:focus:border-stone-400"
+          />
+        </div>
+
+        <p id="login-error" class="hidden text-[13px] text-red-600 dark:text-red-400"></p>
+
+        <button
+          type="submit"
+          id="login-submit"
+          class="w-full cursor-pointer rounded-md bg-stone-900 px-4 py-2.5 text-[14.5px] font-medium text-stone-50 transition hover:bg-stone-800 disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+        >
+          登录后台
+        </button>
+      </form>
+
+      <script is:inline>
+        (() => {
+          const form = document.getElementById('login-form');
+          const input = document.getElementById('login-password');
+          const errorEl = document.getElementById('login-error');
+          const submitBtn = document.getElementById('login-submit');
+
+          form?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!(input instanceof HTMLInputElement)) return;
+            errorEl?.classList.add('hidden');
+            if (submitBtn) submitBtn.setAttribute('disabled', 'true');
+
+            try {
+              const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password: input.value }),
+              });
+              const data = await res.json();
+              if (!res.ok) {
+                if (errorEl) {
+                  errorEl.textContent = data.error || '登录失败';
+                  errorEl.classList.remove('hidden');
+                }
+                return;
+              }
+              window.location.reload();
+            } catch {
+              if (errorEl) {
+                errorEl.textContent = '网络请求失败，请重试';
+                errorEl.classList.remove('hidden');
+              }
+            } finally {
+              if (submitBtn) submitBtn.removeAttribute('disabled');
+            }
+          });
+        })();
+      </script>
+    </div>
+  ) : (
+    <!-- Authenticated Writing & Content Studio -->
+    <div class="min-h-screen">
+      <!-- Top Editorial Bar -->
+      <header class="sticky top-0 z-30 border-b hairline bg-[#fcfcfa]/94 backdrop-blur-sm dark:bg-[#121211]/94">
+        <div class="mx-auto flex max-w-[1100px] flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+          <div class="flex items-center gap-5">
+            <a
+              href="/"
+              class="inline-flex items-center gap-1 text-[13px] text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+            >
+              <Icon name="chevron-left" class="h-3.5 w-3.5" />
+              <span>看主页</span>
+            </a>
+            <span class="h-3.5 w-px bg-[#e5e3dd] dark:bg-[#2a2926]"></span>
+            <nav aria-label="后台导航" class="flex items-center gap-5 text-[14px]">
+              <button type="button" data-admin-tab="notes" class="admin-tab cursor-pointer pb-0.5 transition-colors">
+                随笔
+              </button>
+              <button type="button" data-admin-tab="projects" class="admin-tab cursor-pointer pb-0.5 transition-colors">
+                作品
+              </button>
+              <button type="button" data-admin-tab="photos" class="admin-tab cursor-pointer pb-0.5 transition-colors">
+                随拍
+              </button>
+              <button type="button" data-admin-tab="profile" class="admin-tab cursor-pointer pb-0.5 transition-colors">
+                个人资料
+              </button>
+              <button type="button" data-admin-tab="security" class="admin-tab cursor-pointer pb-0.5 transition-colors">
+                密码
+              </button>
+            </nav>
+          </div>
+
+          <div class="flex items-center gap-4 text-[13px] text-stone-500 dark:text-stone-400">
+            <button
+              type="button"
+              data-theme-toggle
+              aria-label="切换明暗主题"
+              class="inline-flex h-6 w-6 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-100"
+            >
+              <span data-icon-sun class="hidden">
+                <Icon name="sun" class="h-3.5 w-3.5" />
+              </span>
+              <span data-icon-moon>
+                <Icon name="moon" class="h-3.5 w-3.5" />
+              </span>
+            </button>
+            <button
+              type="button"
+              id="logout-btn"
+              class="cursor-pointer transition-colors hover:text-stone-900 dark:hover:text-stone-100"
+            >
+              退出
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 lg:py-10">
+        <!-- TAB 1: NOTES (随笔) -->
+        <section data-tab-panel="notes" class="grid gap-8 lg:grid-cols-[270px_1fr] lg:items-start">
+          <div class="space-y-4">
+            <button
+              type="button"
+              id="new-note-btn"
+              class="w-full cursor-pointer rounded-md bg-stone-900 px-4 py-2.5 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+            >
+              + 写一篇新随笔
+            </button>
+
+            <div class="border-t hairline pt-3">
+              <p class="mb-2 text-[13px] text-stone-400 dark:text-stone-500">
+                已发布（<span id="notes-count">0</span>）
+              </p>
+              <ul id="notes-list" class="divide-y divide-[#ebe9e4] dark:divide-[#242320]"></ul>
+            </div>
+          </div>
+
+          <div class="rounded-lg border hairline bg-white/75 p-5 sm:p-7 dark:bg-[#171715]">
+            <form id="note-form" class="space-y-5">
+              <input type="hidden" id="note-id" value="" />
+
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b hairline pb-3">
+                <span id="note-editor-heading" class="text-[13px] text-stone-400 dark:text-stone-500">
+                  新建随笔
+                </span>
+                <div class="flex items-center gap-4 text-[13px]">
+                  <a
+                    id="note-view-link"
+                    href="#"
+                    target="_blank"
+                    class="hidden text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+                  >
+                    查看文章 ↗
+                  </a>
+                  <button
+                    type="button"
+                    id="note-delete-btn"
+                    class="hidden cursor-pointer text-red-600 transition-colors hover:text-red-700 dark:text-red-400"
+                  >
+                    删除这篇
+                  </button>
+                </div>
+              </div>
+
+              <input
+                id="note-title"
+                type="text"
+                required
+                placeholder="输入随笔标题..."
+                class="w-full border-0 bg-transparent font-serif text-[26px] font-semibold text-stone-900 placeholder:text-stone-300 outline-none dark:text-stone-100 dark:placeholder:text-stone-600"
+              />
+
+              <div class="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">分类 / 话题</label>
+                  <input
+                    id="note-topic"
+                    type="text"
+                    placeholder="如：生活 / 读书 / 制作"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">日期</label>
+                  <input
+                    id="note-date"
+                    type="text"
+                    placeholder="2026.12"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 tabular-nums outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">自定义链接（可留空）</label>
+                  <input
+                    id="note-slug"
+                    type="text"
+                    placeholder="自动生成"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[13px] text-stone-400 dark:text-stone-500">简短摘要（可留空，自动截取正文）</label>
+                <input
+                  id="note-summary"
+                  type="text"
+                  placeholder="一句话概括这篇随笔..."
+                  class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                />
+              </div>
+
+              <!-- Editor Toolbar -->
+              <div>
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-3 text-[13px]">
+                    <button
+                      type="button"
+                      id="note-mode-edit"
+                      class="cursor-pointer border-b border-stone-900 pb-0.5 font-medium text-stone-900 dark:border-stone-100 dark:text-stone-100"
+                    >
+                      写作（Markdown）
+                    </button>
+                    <button
+                      type="button"
+                      id="note-mode-preview"
+                      class="cursor-pointer pb-0.5 text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300"
+                    >
+                      效果预览
+                    </button>
+                  </div>
+
+                  <label class="cursor-pointer text-[13px] text-stone-500 transition-colors hover:text-[#8f4f2d] dark:text-stone-400 dark:hover:text-[#d89b74]">
+                    <span>+ 插入图片</span>
+                    <input type="file" accept="image/*" id="note-insert-image" class="hidden" />
+                  </label>
+                </div>
+
+                <textarea
+                  id="note-body"
+                  rows="14"
+                  placeholder="直接开始写吧……支持 Markdown（例如 ## 小标题、**加粗**、- 列表、> 引用）"
+                  class="w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] p-4 text-[15.5px] leading-[1.9] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                ></textarea>
+
+                <div
+                  id="note-preview-box"
+                  class="prose prose-stone prose-editorial hidden min-h-[340px] max-w-none rounded-md border border-[#e3e1db] bg-[#fcfcfa] p-5 dark:prose-invert dark:border-[#2b2a27] dark:bg-[#121211]"
+                ></div>
+              </div>
+
+              <div class="flex items-center justify-between border-t hairline pt-4">
+                <span class="text-[13px] text-stone-400 dark:text-stone-500">
+                  保存后主页立即生效
+                </span>
+                <button
+                  type="submit"
+                  id="note-save-btn"
+                  class="cursor-pointer rounded-md bg-stone-900 px-5 py-2 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+                >
+                  发布随笔
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- TAB 2: PROJECTS (作品) -->
+        <section data-tab-panel="projects" class="hidden grid gap-8 lg:grid-cols-[270px_1fr] lg:items-start">
+          <div class="space-y-4">
+            <button
+              type="button"
+              id="new-project-btn"
+              class="w-full cursor-pointer rounded-md bg-stone-900 px-4 py-2.5 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+            >
+              + 添加新作品
+            </button>
+
+            <div class="border-t hairline pt-3">
+              <p class="mb-2 text-[13px] text-stone-400 dark:text-stone-500">
+                作品列表（<span id="projects-count">0</span>）
+              </p>
+              <ul id="projects-list" class="divide-y divide-[#ebe9e4] dark:divide-[#242320]"></ul>
+            </div>
+          </div>
+
+          <div class="rounded-lg border hairline bg-white/75 p-5 sm:p-7 dark:bg-[#171715]">
+            <form id="project-form" class="space-y-5">
+              <input type="hidden" id="project-id" value="" />
+
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b hairline pb-3">
+                <span id="project-editor-heading" class="text-[13px] text-stone-400 dark:text-stone-500">
+                  新建作品
+                </span>
+                <div class="flex items-center gap-4 text-[13px]">
+                  <a
+                    id="project-view-link"
+                    href="#"
+                    target="_blank"
+                    class="hidden text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+                  >
+                    查看详情页 ↗
+                  </a>
+                  <button
+                    type="button"
+                    id="project-delete-btn"
+                    class="hidden cursor-pointer text-red-600 transition-colors hover:text-red-700 dark:text-red-400"
+                  >
+                    删除作品
+                  </button>
+                </div>
+              </div>
+
+              <input
+                id="project-title"
+                type="text"
+                required
+                placeholder="作品名称..."
+                class="w-full border-0 bg-transparent font-serif text-[26px] font-semibold text-stone-900 placeholder:text-stone-300 outline-none dark:text-stone-100 dark:placeholder:text-stone-600"
+              />
+
+              <div class="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">年份</label>
+                  <input
+                    id="project-year"
+                    type="text"
+                    placeholder="2026"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 tabular-nums outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">分类</label>
+                  <input
+                    id="project-category"
+                    type="text"
+                    placeholder="网页 / 工具 / 小实验"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">排序号（越小越前）</label>
+                  <input
+                    id="project-order"
+                    type="number"
+                    value="10"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 tabular-nums outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">链接名（可留空）</label>
+                  <input
+                    id="project-slug"
+                    type="text"
+                    placeholder="自动生成"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[13px] text-stone-400 dark:text-stone-500">一句话简介</label>
+                <input
+                  id="project-summary"
+                  type="text"
+                  placeholder="这个作品解决了什么问题或有什么有趣的地方？"
+                  class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                />
+              </div>
+
+              <div class="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">技术栈 / 工具</label>
+                  <input
+                    id="project-stack"
+                    type="text"
+                    placeholder="TypeScript · Astro"
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">在线体验链接（选填）</label>
+                  <input
+                    id="project-demo"
+                    type="text"
+                    placeholder="https://..."
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">源码链接（选填）</label>
+                  <input
+                    id="project-github"
+                    type="text"
+                    placeholder="https://github.com/..."
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  />
+                </div>
+              </div>
+
+              <!-- Cover Upload -->
+              <div>
+                <div class="flex items-center justify-between">
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">详情页封面图（选填）</label>
+                  <div class="flex items-center gap-3 text-[13px]">
+                    <label class="cursor-pointer text-stone-600 transition-colors hover:text-[#8f4f2d] dark:text-stone-300">
+                      <span>上传图片</span>
+                      <input type="file" accept="image/*" id="project-cover-upload" class="hidden" />
+                    </label>
+                    <button type="button" id="project-cover-clear" class="cursor-pointer text-stone-400 hover:text-stone-700">
+                      清除
+                    </button>
+                  </div>
+                </div>
+                <input
+                  id="project-cover"
+                  type="text"
+                  placeholder="/uploads/... 或留空"
+                  class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                />
+                <img
+                  id="project-cover-preview"
+                  src=""
+                  alt=""
+                  class="mt-3 hidden max-h-44 rounded-[3px] object-cover"
+                />
+              </div>
+
+              <div>
+                <div class="mb-1.5 flex items-center justify-between">
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">作品详细记录（Markdown）</label>
+                  <label class="cursor-pointer text-[13px] text-stone-500 transition-colors hover:text-[#8f4f2d] dark:text-stone-400">
+                    <span>+ 插入图片</span>
+                    <input type="file" accept="image/*" id="project-insert-image" class="hidden" />
+                  </label>
+                </div>
+                <textarea
+                  id="project-body"
+                  rows="10"
+                  placeholder="记录下这个作品的想法、制作过程与细节..."
+                  class="w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] p-4 text-[15px] leading-[1.85] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                ></textarea>
+              </div>
+
+              <div class="flex items-center justify-between border-t hairline pt-4">
+                <span class="text-[13px] text-stone-400 dark:text-stone-500">保存后主页与简历页自动同步</span>
+                <button
+                  type="submit"
+                  id="project-save-btn"
+                  class="cursor-pointer rounded-md bg-stone-900 px-5 py-2 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+                >
+                  发布作品
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- TAB 3: PHOTOS (随拍相册) -->
+        <section data-tab-panel="photos" class="hidden space-y-10">
+          <!-- Upload New Photo Form -->
+          <div class="rounded-lg border hairline bg-white/75 p-5 sm:p-7 dark:bg-[#171715]">
+            <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">
+              上传新随拍
+            </h2>
+            <form id="photo-add-form" class="mt-5 grid gap-5 lg:grid-cols-[260px_1fr]">
+              <div>
+                <label class="flex aspect-[3/2] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[4px] border border-dashed border-[#d4d1c9] bg-[#fcfcfa] text-[13px] text-stone-500 transition hover:border-stone-500 dark:border-[#33322e] dark:bg-[#121211] dark:text-stone-400">
+                  <img id="new-photo-preview" src="" alt="" class="hidden h-full w-full object-cover" />
+                  <span id="new-photo-placeholder" class="px-4 text-center">点击选择本地照片（JPG / PNG / WebP）</span>
+                  <input type="file" accept="image/*" id="new-photo-file" class="hidden" />
+                </label>
+                <input type="hidden" id="new-photo-src" value="" />
+              </div>
+
+              <div class="space-y-3.5">
+                <div class="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label class="block text-[13px] text-stone-400 dark:text-stone-500">照片标题 *</label>
+                    <input
+                      id="new-photo-title"
+                      type="text"
+                      required
+                      placeholder="如：西湖边散步"
+                      class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[13px] text-stone-400 dark:text-stone-500">地点</label>
+                    <input
+                      id="new-photo-place"
+                      type="text"
+                      placeholder="如：杭州"
+                      class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[13px] text-stone-400 dark:text-stone-500">日期</label>
+                    <input
+                      id="new-photo-date"
+                      type="text"
+                      placeholder="2026.12"
+                      class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 tabular-nums outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">照片说明（大图预览时显示）</label>
+                  <textarea
+                    id="new-photo-note"
+                    rows="2"
+                    placeholder="简单记一下当时的光线或心情..."
+                    class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
+                  ></textarea>
+                </div>
+
+                <div class="flex justify-end">
+                  <button
+                    type="submit"
+                    class="cursor-pointer rounded-md bg-stone-900 px-5 py-2 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+                  >
+                    添加到随拍
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <!-- Existing Photos Grid -->
+          <div>
+            <h3 class="mb-4 text-[13px] font-medium tracking-[0.12em] text-stone-400 dark:text-stone-500">
+              当前随拍（<span id="photos-count">0</span>）
+            </h3>
+            <div id="photos-grid" class="grid gap-5 sm:grid-cols-2"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: PROFILE (个人资料、近况、爱好、经历) -->
+        <section data-tab-panel="profile" class="hidden">
+          <form id="profile-form" class="mx-auto max-w-[760px] space-y-10">
+            <!-- Basic Identity -->
+            <div class="rounded-lg border hairline bg-white/75 p-6 dark:bg-[#171715]">
+              <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">
+                基本信息与头像
+              </h2>
+
+              <div class="mt-5 flex flex-wrap items-center gap-5">
+                <img
+                  id="prof-avatar-preview"
+                  src=""
+                  alt="头像"
+                  class="h-18 w-18 rounded-md object-cover bg-stone-100 dark:bg-stone-900"
+                />
+                <div class="space-y-1.5">
+                  <label class="inline-block cursor-pointer rounded-md border border-[#dcdad4] px-3.5 py-1.5 text-[13px] text-stone-700 transition hover:border-stone-500 dark:border-[#302f2b] dark:text-stone-200">
+                    <span>更换头像照片</span>
+                    <input type="file" accept="image/*" id="prof-avatar-upload" class="hidden" />
+                  </label>
+                  <input type="hidden" id="prof-avatar" value="" />
+                  <p class="text-[12.5px] text-stone-400">支持 JPG / PNG / WebP，建议正方形或人像照片</p>
+                </div>
+              </div>
+
+              <div class="mt-5 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label class="block text-[13px] text-stone-400">名字</label>
+                  <input id="prof-name" type="text" required class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400">英文名</label>
+                  <input id="prof-english-name" type="text" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400">所在城市</label>
+                  <input id="prof-city" type="text" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+                </div>
+                <div>
+                  <label class="block text-[13px] text-stone-400">联系邮箱</label>
+                  <input id="prof-email" type="email" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+                </div>
+              </div>
+
+              <div class="mt-4">
+                <label class="block text-[13px] text-stone-400">侧栏一句话简介</label>
+                <input id="prof-short-bio" type="text" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              </div>
+
+              <div class="mt-4">
+                <label class="block text-[13px] text-stone-400">首页开篇介绍（选填，留空不显示；空一行自动分段）</label>
+                <textarea id="prof-intro" rows="5" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] p-3 text-[15px] leading-[1.85] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"></textarea>
+              </div>
+            </div>
+
+            <!-- Updates -->
+            <div class="rounded-lg border hairline bg-white/75 p-6 dark:bg-[#171715]">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">近况</h2>
+                <button type="button" id="add-update-row" class="cursor-pointer text-[13px] text-stone-600 hover:text-[#8f4f2d] dark:text-stone-300">+ 添加一条</button>
+              </div>
+              <div id="updates-editor" class="mt-4 space-y-2.5"></div>
+            </div>
+
+            <!-- Life & Hobbies -->
+            <div class="rounded-lg border hairline bg-white/75 p-6 dark:bg-[#171715]">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">平时喜欢</h2>
+                <button type="button" id="add-life-row" class="cursor-pointer text-[13px] text-stone-600 hover:text-[#8f4f2d] dark:text-stone-300">+ 添加一项</button>
+              </div>
+              <div id="life-editor" class="mt-4 space-y-2.5"></div>
+            </div>
+
+            <!-- Experience -->
+            <div class="rounded-lg border hairline bg-white/75 p-6 dark:bg-[#171715]">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">经历</h2>
+                <button type="button" id="add-exp-row" class="cursor-pointer text-[13px] text-stone-600 hover:text-[#8f4f2d] dark:text-stone-300">+ 添加一段</button>
+              </div>
+              <div id="exp-editor" class="mt-4 space-y-4"></div>
+            </div>
+
+            <!-- Links & Toolbox -->
+            <div class="rounded-lg border hairline bg-white/75 p-6 dark:bg-[#171715]">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">社交链接与常用工具</h2>
+                <button type="button" id="add-link-row" class="cursor-pointer text-[13px] text-stone-600 hover:text-[#8f4f2d] dark:text-stone-300">+ 添加外链</button>
+              </div>
+              <div id="links-editor" class="mt-4 space-y-2.5"></div>
+
+              <div class="mt-5">
+                <label class="block text-[13px] text-stone-400">常用工具（每行一组）</label>
+                <textarea id="prof-toolbox" rows="2" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] p-3 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"></textarea>
+              </div>
+            </div>
+
+            <div class="flex justify-end pb-8">
+              <button
+                type="submit"
+                class="cursor-pointer rounded-md bg-stone-900 px-6 py-2.5 text-[14.5px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+              >
+                保存全部个人资料
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- TAB 5: PASSWORD -->
+        <section data-tab-panel="security" class="hidden">
+          <div class="mx-auto max-w-[460px] rounded-lg border hairline bg-white/75 p-6 dark:bg-[#171715]">
+            <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">
+              修改管理密码
+            </h2>
+            <p class="mt-1.5 text-[13.5px] text-stone-500 dark:text-stone-400">
+              新密码会加密保存在本地 SQLite 数据库中，建议至少 6 位以上。
+            </p>
+            <form id="password-form" class="mt-5 space-y-4">
+              <div>
+                <label class="block text-[13px] text-stone-400">当前密码</label>
+                <input id="pw-current" type="password" required class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              </div>
+              <div>
+                <label class="block text-[13px] text-stone-400">新密码</label>
+                <input id="pw-new" type="password" required minlength="6" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              </div>
+              <div>
+                <label class="block text-[13px] text-stone-400">确认新密码</label>
+                <input id="pw-confirm" type="password" required minlength="6" class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14.5px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              </div>
+              <button
+                type="submit"
+                class="w-full cursor-pointer rounded-md bg-stone-900 px-5 py-2.5 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+              >
+                更新密码
+              </button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script id="admin-initial-data" type="application/json" set:html={serializedPayload}></script>
+
+    <script is:inline>
+      (() => {
+        const rawEl = document.getElementById('admin-initial-data');
+        if (!rawEl) return;
+        const state = JSON.parse(rawEl.textContent || '{}');
+        const toast = (msg) => window.__showToast && window.__showToast(msg);
+
+        async function apiJson(url, options = {}) {
+          const res = await fetch(url, {
+            headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+            ...options,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.error || '操作失败');
+          }
+          return data;
+        }
+
+        async function uploadImageFile(file) {
+          const fd = new FormData();
+          fd.append('file', file);
+          const res = await fetch('/api/upload', { method: 'POST', body: fd });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.error || '图片上传失败');
+          }
+          return data.url;
+        }
+
+        function escapeHtml(str) {
+          return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        // ---- Tabs ----
+        const tabBtns = Array.from(document.querySelectorAll('[data-admin-tab]'));
+        const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+
+        function switchTab(name) {
+          tabBtns.forEach((btn) => {
+            const active = btn.getAttribute('data-admin-tab') === name;
+            btn.className = active
+              ? 'admin-tab cursor-pointer border-b border-stone-900 pb-0.5 font-medium text-stone-900 transition-colors dark:border-stone-100 dark:text-stone-100'
+              : 'admin-tab cursor-pointer pb-0.5 text-stone-400 transition-colors hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300';
+          });
+          tabPanels.forEach((panel) => {
+            panel.classList.toggle('hidden', panel.getAttribute('data-tab-panel') !== name);
+          });
+        }
+
+        tabBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            switchTab(btn.getAttribute('data-admin-tab') || 'notes');
+          });
+        });
+
+        // ---- Logout ----
+        document.getElementById('logout-btn')?.addEventListener('click', async () => {
+          await apiJson('/api/auth/logout', { method: 'POST' });
+          window.location.href = '/';
+        });
+
+        // ===========================
+        // 1. NOTES MANAGER
+        // ===========================
+        const notesListEl = document.getElementById('notes-list');
+        const notesCountEl = document.getElementById('notes-count');
+        const noteForm = document.getElementById('note-form');
+        const noteIdInput = document.getElementById('note-id');
+        const noteTitleInput = document.getElementById('note-title');
+        const noteTopicInput = document.getElementById('note-topic');
+        const noteDateInput = document.getElementById('note-date');
+        const noteSlugInput = document.getElementById('note-slug');
+        const noteSummaryInput = document.getElementById('note-summary');
+        const noteBodyInput = document.getElementById('note-body');
+        const noteHeadingEl = document.getElementById('note-editor-heading');
+        const noteSaveBtn = document.getElementById('note-save-btn');
+        const noteDeleteBtn = document.getElementById('note-delete-btn');
+        const noteViewLink = document.getElementById('note-view-link');
+        const noteModeEdit = document.getElementById('note-mode-edit');
+        const noteModePreview = document.getElementById('note-mode-preview');
+        const notePreviewBox = document.getElementById('note-preview-box');
+
+        let activeNoteId = null;
+
+        function setNoteMode(mode) {
+          const isPreview = mode === 'preview';
+          noteBodyInput?.classList.toggle('hidden', isPreview);
+          notePreviewBox?.classList.toggle('hidden', !isPreview);
+          if (noteModeEdit && noteModePreview) {
+            noteModeEdit.className = !isPreview
+              ? 'cursor-pointer border-b border-stone-900 pb-0.5 font-medium text-stone-900 dark:border-stone-100 dark:text-stone-100'
+              : 'cursor-pointer pb-0.5 text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300';
+            noteModePreview.className = isPreview
+              ? 'cursor-pointer border-b border-stone-900 pb-0.5 font-medium text-stone-900 dark:border-stone-100 dark:text-stone-100'
+              : 'cursor-pointer pb-0.5 text-stone-400 hover:text-stone-700 dark:text-stone-500 dark:hover:text-stone-300';
+          }
+        }
+
+        noteModeEdit?.addEventListener('click', () => setNoteMode('edit'));
+        noteModePreview?.addEventListener('click', async () => {
+          setNoteMode('preview');
+          if (!notePreviewBox || !noteBodyInput) return;
+          notePreviewBox.innerHTML = '<p class="text-stone-400">渲染预览中...</p>';
+          try {
+            const { html } = await apiJson('/api/preview', {
+              method: 'POST',
+              body: JSON.stringify({ markdown: noteBodyInput.value }),
+            });
+            notePreviewBox.innerHTML = html || '<p class="text-stone-400">暂无正文内容</p>';
+          } catch (err) {
+            notePreviewBox.textContent = err.message;
+          }
+        });
+
+        function renderNotesList() {
+          if (!notesListEl || !notesCountEl) return;
+          notesCountEl.textContent = String(state.notes.length);
+          if (state.notes.length === 0) {
+            notesListEl.innerHTML = '<li class="py-4 text-[13.5px] text-stone-400">还没有随笔，点上方按钮写第一篇吧。</li>';
+            return;
+          }
+          notesListEl.innerHTML = state.notes
+            .map((n) => {
+              const selected = n.id === activeNoteId;
+              return `
+                <li>
+                  <button
+                    type="button"
+                    data-select-note="${n.id}"
+                    class="w-full cursor-pointer py-3 text-left transition-colors ${
+                      selected
+                        ? 'font-medium text-stone-900 dark:text-stone-100'
+                        : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+                    }"
+                  >
+                    <div class="truncate text-[14.5px]">${escapeHtml(n.title)}</div>
+                    <div class="mt-0.5 text-[12.5px] text-stone-400 tabular-nums">${escapeHtml(n.topic)} · ${escapeHtml(n.date)}</div>
+                  </button>
+                </li>`;
+            })
+            .join('');
+
+          notesListEl.querySelectorAll('[data-select-note]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const id = Number(btn.getAttribute('data-select-note'));
+              const found = state.notes.find((x) => x.id === id);
+              if (found) loadNoteIntoEditor(found);
+            });
+          });
+        }
+
+        function resetNoteEditor() {
+          activeNoteId = null;
+          noteIdInput.value = '';
+          noteTitleInput.value = '';
+          noteTopicInput.value = '生活';
+          noteDateInput.value = state.todayYm || '';
+          noteSlugInput.value = '';
+          noteSummaryInput.value = '';
+          noteBodyInput.value = '';
+          noteHeadingEl.textContent = '写一篇新随笔';
+          noteSaveBtn.textContent = '发布随笔';
+          noteDeleteBtn.classList.add('hidden');
+          noteViewLink.classList.add('hidden');
+          setNoteMode('edit');
+          renderNotesList();
+          noteTitleInput.focus();
+        }
+
+        function loadNoteIntoEditor(note) {
+          activeNoteId = note.id;
+          noteIdInput.value = String(note.id);
+          noteTitleInput.value = note.title;
+          noteTopicInput.value = note.topic;
+          noteDateInput.value = note.date;
+          noteSlugInput.value = note.slug;
+          noteSummaryInput.value = note.summary;
+          noteBodyInput.value = note.body;
+          noteHeadingEl.textContent = '编辑随笔';
+          noteSaveBtn.textContent = '保存修改';
+          noteDeleteBtn.classList.remove('hidden');
+          noteViewLink.href = `/notes/${note.slug}`;
+          noteViewLink.classList.remove('hidden');
+          setNoteMode('edit');
+          renderNotesList();
+        }
+
+        document.getElementById('new-note-btn')?.addEventListener('click', resetNoteEditor);
+
+        document.getElementById('note-insert-image')?.addEventListener('change', async (e) => {
+          const input = e.target;
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            toast('正在上传图片...');
+            const url = await uploadImageFile(file);
+            const snippet = `\n![图片](${url})\n`;
+            const start = noteBodyInput.selectionStart ?? noteBodyInput.value.length;
+            noteBodyInput.value =
+              noteBodyInput.value.slice(0, start) + snippet + noteBodyInput.value.slice(start);
+            toast('图片已插入正文');
+          } catch (err) {
+            toast(err.message);
+          } finally {
+            input.value = '';
+          }
+        });
+
+        noteForm?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const payload = {
+            title: noteTitleInput.value,
+            topic: noteTopicInput.value,
+            date: noteDateInput.value,
+            slug: noteSlugInput.value,
+            summary: noteSummaryInput.value,
+            body: noteBodyInput.value,
+          };
+          try {
+            if (activeNoteId) {
+              const { note } = await apiJson(`/api/notes/${activeNoteId}`, {
+                method: 'PUT',
+                body: JSON.stringify(payload),
+              });
+              state.notes = state.notes.map((n) => (n.id === note.id ? note : n));
+              loadNoteIntoEditor(note);
+              toast('随笔已更新，主页已同步');
+            } else {
+              const { note } = await apiJson('/api/notes', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+              });
+              state.notes.unshift(note);
+              loadNoteIntoEditor(note);
+              toast('随笔已发布！');
+            }
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        noteDeleteBtn?.addEventListener('click', async () => {
+          if (!activeNoteId) return;
+          if (!window.confirm('确定要删除这篇随笔吗？删除后无法恢复。')) return;
+          try {
+            await apiJson(`/api/notes/${activeNoteId}`, { method: 'DELETE' });
+            state.notes = state.notes.filter((n) => n.id !== activeNoteId);
+            toast('已删除随笔');
+            if (state.notes.length > 0) {
+              loadNoteIntoEditor(state.notes[0]);
+            } else {
+              resetNoteEditor();
+            }
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        // ===========================
+        // 2. PROJECTS MANAGER
+        // ===========================
+        const projectsListEl = document.getElementById('projects-list');
+        const projectsCountEl = document.getElementById('projects-count');
+        const projectForm = document.getElementById('project-form');
+        const projIdInput = document.getElementById('project-id');
+        const projTitleInput = document.getElementById('project-title');
+        const projYearInput = document.getElementById('project-year');
+        const projCategoryInput = document.getElementById('project-category');
+        const projOrderInput = document.getElementById('project-order');
+        const projSlugInput = document.getElementById('project-slug');
+        const projSummaryInput = document.getElementById('project-summary');
+        const projStackInput = document.getElementById('project-stack');
+        const projDemoInput = document.getElementById('project-demo');
+        const projGithubInput = document.getElementById('project-github');
+        const projCoverInput = document.getElementById('project-cover');
+        const projCoverPreview = document.getElementById('project-cover-preview');
+        const projBodyInput = document.getElementById('project-body');
+        const projHeadingEl = document.getElementById('project-editor-heading');
+        const projSaveBtn = document.getElementById('project-save-btn');
+        const projDeleteBtn = document.getElementById('project-delete-btn');
+        const projViewLink = document.getElementById('project-view-link');
+
+        let activeProjectId = null;
+
+        function syncProjectCoverPreview() {
+          const url = projCoverInput.value.trim();
+          if (url) {
+            projCoverPreview.src = url;
+            projCoverPreview.classList.remove('hidden');
+          } else {
+            projCoverPreview.classList.add('hidden');
+          }
+        }
+
+        projCoverInput?.addEventListener('input', syncProjectCoverPreview);
+
+        document.getElementById('project-cover-clear')?.addEventListener('click', () => {
+          projCoverInput.value = '';
+          syncProjectCoverPreview();
+        });
+
+        document.getElementById('project-cover-upload')?.addEventListener('change', async (e) => {
+          const input = e.target;
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            toast('正在上传封面...');
+            const url = await uploadImageFile(file);
+            projCoverInput.value = url;
+            syncProjectCoverPreview();
+            toast('封面上传成功');
+          } catch (err) {
+            toast(err.message);
+          } finally {
+            input.value = '';
+          }
+        });
+
+        document.getElementById('project-insert-image')?.addEventListener('change', async (e) => {
+          const input = e.target;
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            toast('正在上传图片...');
+            const url = await uploadImageFile(file);
+            const snippet = `\n![配图](${url})\n`;
+            const start = projBodyInput.selectionStart ?? projBodyInput.value.length;
+            projBodyInput.value =
+              projBodyInput.value.slice(0, start) + snippet + projBodyInput.value.slice(start);
+            toast('图片已插入正文');
+          } catch (err) {
+            toast(err.message);
+          } finally {
+            input.value = '';
+          }
+        });
+
+        function renderProjectsList() {
+          if (!projectsListEl || !projectsCountEl) return;
+          projectsCountEl.textContent = String(state.projects.length);
+          if (state.projects.length === 0) {
+            projectsListEl.innerHTML = '<li class="py-4 text-[13.5px] text-stone-400">还没有作品。</li>';
+            return;
+          }
+          projectsListEl.innerHTML = state.projects
+            .map((p) => {
+              const selected = p.id === activeProjectId;
+              return `
+                <li>
+                  <button
+                    type="button"
+                    data-select-project="${p.id}"
+                    class="w-full cursor-pointer py-3 text-left transition-colors ${
+                      selected
+                        ? 'font-medium text-stone-900 dark:text-stone-100'
+                        : 'text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100'
+                    }"
+                  >
+                    <div class="truncate text-[14.5px]">${escapeHtml(p.title)}</div>
+                    <div class="mt-0.5 text-[12.5px] text-stone-400 tabular-nums">${escapeHtml(p.category)} · ${escapeHtml(p.year)}</div>
+                  </button>
+                </li>`;
+            })
+            .join('');
+
+          projectsListEl.querySelectorAll('[data-select-project]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const id = Number(btn.getAttribute('data-select-project'));
+              const found = state.projects.find((x) => x.id === id);
+              if (found) loadProjectIntoEditor(found);
+            });
+          });
+        }
+
+        function resetProjectEditor() {
+          activeProjectId = null;
+          projIdInput.value = '';
+          projTitleInput.value = '';
+          projYearInput.value = String(new Date().getFullYear());
+          projCategoryInput.value = '网页';
+          projOrderInput.value = String(state.projects.length + 1);
+          projSlugInput.value = '';
+          projSummaryInput.value = '';
+          projStackInput.value = '';
+          projDemoInput.value = '';
+          projGithubInput.value = '';
+          projCoverInput.value = '';
+          projBodyInput.value = '';
+          projHeadingEl.textContent = '新建作品';
+          projSaveBtn.textContent = '发布作品';
+          projDeleteBtn.classList.add('hidden');
+          projViewLink.classList.add('hidden');
+          syncProjectCoverPreview();
+          renderProjectsList();
+          projTitleInput.focus();
+        }
+
+        function loadProjectIntoEditor(p) {
+          activeProjectId = p.id;
+          projIdInput.value = String(p.id);
+          projTitleInput.value = p.title;
+          projYearInput.value = p.year;
+          projCategoryInput.value = p.category;
+          projOrderInput.value = String(p.sortOrder);
+          projSlugInput.value = p.slug;
+          projSummaryInput.value = p.summary;
+          projStackInput.value = p.stack;
+          projDemoInput.value = p.demoUrl;
+          projGithubInput.value = p.githubUrl;
+          projCoverInput.value = p.cover;
+          projBodyInput.value = p.body;
+          projHeadingEl.textContent = '编辑作品';
+          projSaveBtn.textContent = '保存修改';
+          projDeleteBtn.classList.remove('hidden');
+          projViewLink.href = `/projects/${p.slug}`;
+          projViewLink.classList.remove('hidden');
+          syncProjectCoverPreview();
+          renderProjectsList();
+        }
+
+        document.getElementById('new-project-btn')?.addEventListener('click', resetProjectEditor);
+
+        projectForm?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const payload = {
+            title: projTitleInput.value,
+            year: projYearInput.value,
+            category: projCategoryInput.value,
+            sortOrder: Number(projOrderInput.value) || 10,
+            slug: projSlugInput.value,
+            summary: projSummaryInput.value,
+            stack: projStackInput.value,
+            demoUrl: projDemoInput.value,
+            githubUrl: projGithubInput.value,
+            cover: projCoverInput.value,
+            body: projBodyInput.value,
+          };
+          try {
+            if (activeProjectId) {
+              const { project } = await apiJson(`/api/projects/${activeProjectId}`, {
+                method: 'PUT',
+                body: JSON.stringify(payload),
+              });
+              state.projects = state.projects
+                .map((p) => (p.id === project.id ? project : p))
+                .sort((a, b) => a.sortOrder - b.sortOrder);
+              loadProjectIntoEditor(project);
+              toast('作品已更新');
+            } else {
+              const { project } = await apiJson('/api/projects', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+              });
+              state.projects.push(project);
+              state.projects.sort((a, b) => a.sortOrder - b.sortOrder);
+              loadProjectIntoEditor(project);
+              toast('作品已添加！');
+            }
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        projDeleteBtn?.addEventListener('click', async () => {
+          if (!activeProjectId) return;
+          if (!window.confirm('确定要删除这个作品吗？')) return;
+          try {
+            await apiJson(`/api/projects/${activeProjectId}`, { method: 'DELETE' });
+            state.projects = state.projects.filter((p) => p.id !== activeProjectId);
+            toast('已删除作品');
+            if (state.projects.length > 0) {
+              loadProjectIntoEditor(state.projects[0]);
+            } else {
+              resetProjectEditor();
+            }
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        // ===========================
+        // 3. PHOTOS MANAGER
+        // ===========================
+        const photosGridEl = document.getElementById('photos-grid');
+        const photosCountEl = document.getElementById('photos-count');
+        const newPhotoFile = document.getElementById('new-photo-file');
+        const newPhotoPreview = document.getElementById('new-photo-preview');
+        const newPhotoPlaceholder = document.getElementById('new-photo-placeholder');
+        const newPhotoSrc = document.getElementById('new-photo-src');
+        const newPhotoTitle = document.getElementById('new-photo-title');
+        const newPhotoPlace = document.getElementById('new-photo-place');
+        const newPhotoDate = document.getElementById('new-photo-date');
+        const newPhotoNote = document.getElementById('new-photo-note');
+
+        if (newPhotoDate) newPhotoDate.value = state.todayYm || '';
+
+        newPhotoFile?.addEventListener('change', async (e) => {
+          const input = e.target;
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            toast('正在上传照片...');
+            const url = await uploadImageFile(file);
+            newPhotoSrc.value = url;
+            newPhotoPreview.src = url;
+            newPhotoPreview.classList.remove('hidden');
+            newPhotoPlaceholder.classList.add('hidden');
+            toast('照片已上传，填写标题后点添加即可');
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        document.getElementById('photo-add-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!newPhotoSrc.value) {
+            toast('请先选择要上传的照片');
+            return;
+          }
+          try {
+            const { photo } = await apiJson('/api/photos', {
+              method: 'POST',
+              body: JSON.stringify({
+                title: newPhotoTitle.value,
+                place: newPhotoPlace.value,
+                date: newPhotoDate.value,
+                note: newPhotoNote.value,
+                src: newPhotoSrc.value,
+              }),
+            });
+            state.photos.unshift(photo);
+            newPhotoSrc.value = '';
+            newPhotoFile.value = '';
+            newPhotoTitle.value = '';
+            newPhotoPlace.value = '';
+            newPhotoNote.value = '';
+            newPhotoPreview.classList.add('hidden');
+            newPhotoPlaceholder.classList.remove('hidden');
+            renderPhotosGrid();
+            toast('随拍已发布到主页！');
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        function renderPhotosGrid() {
+          if (!photosGridEl || !photosCountEl) return;
+          photosCountEl.textContent = String(state.photos.length);
+          if (state.photos.length === 0) {
+            photosGridEl.innerHTML = '<p class="text-[14px] text-stone-400">暂无随拍照片。</p>';
+            return;
+          }
+          photosGridEl.innerHTML = state.photos
+            .map(
+              (ph) => `
+              <div class="rounded-lg border hairline bg-white/75 p-4 dark:bg-[#171715]" data-photo-card="${ph.id}">
+                <img src="${escapeHtml(ph.src)}" alt="${escapeHtml(ph.title)}" class="aspect-[3/2] w-full rounded-[3px] object-cover bg-stone-100 dark:bg-stone-900" />
+                <div class="mt-3 space-y-2">
+                  <input type="text" data-ph-field="title" value="${escapeHtml(ph.title)}" placeholder="标题" class="w-full rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1 text-[14px] text-stone-800 outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+                  <div class="grid grid-cols-2 gap-2">
+                    <input type="text" data-ph-field="place" value="${escapeHtml(ph.place)}" placeholder="地点" class="w-full rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1 text-[13px] text-stone-700 outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-300" />
+                    <input type="text" data-ph-field="date" value="${escapeHtml(ph.date)}" placeholder="日期" class="w-full rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1 text-[13px] text-stone-700 tabular-nums outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-300" />
+                  </div>
+                  <textarea rows="2" data-ph-field="note" placeholder="配文说明" class="w-full rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] text-stone-700 outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-300">${escapeHtml(ph.note)}</textarea>
+                  <div class="flex items-center justify-between pt-1 text-[13px]">
+                    <button type="button" data-ph-delete="${ph.id}" class="cursor-pointer text-red-600 hover:text-red-700 dark:text-red-400">删除</button>
+                    <button type="button" data-ph-save="${ph.id}" class="cursor-pointer rounded bg-stone-900 px-3 py-1 text-stone-50 hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900">保存说明</button>
+                  </div>
+                </div>
+              </div>`
+            )
+            .join('');
+
+          photosGridEl.querySelectorAll('[data-ph-save]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const id = Number(btn.getAttribute('data-ph-save'));
+              const card = photosGridEl.querySelector(`[data-photo-card="${id}"]`);
+              if (!card) return;
+              const title = card.querySelector('[data-ph-field="title"]').value;
+              const place = card.querySelector('[data-ph-field="place"]').value;
+              const date = card.querySelector('[data-ph-field="date"]').value;
+              const note = card.querySelector('[data-ph-field="note"]').value;
+              try {
+                const { photo } = await apiJson(`/api/photos/${id}`, {
+                  method: 'PUT',
+                  body: JSON.stringify({ title, place, date, note }),
+                });
+                state.photos = state.photos.map((x) => (x.id === id ? photo : x));
+                toast('照片信息已保存');
+              } catch (err) {
+                toast(err.message);
+              }
+            });
+          });
+
+          photosGridEl.querySelectorAll('[data-ph-delete]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const id = Number(btn.getAttribute('data-ph-delete'));
+              if (!window.confirm('确定删除这张随拍吗？')) return;
+              try {
+                await apiJson(`/api/photos/${id}`, { method: 'DELETE' });
+                state.photos = state.photos.filter((x) => x.id !== id);
+                renderPhotosGrid();
+                toast('照片已删除');
+              } catch (err) {
+                toast(err.message);
+              }
+            });
+          });
+        }
+
+        // ===========================
+        // 4. PROFILE MANAGER
+        // ===========================
+        const prof = state.profile;
+        const profAvatarPreview = document.getElementById('prof-avatar-preview');
+        const profAvatarInput = document.getElementById('prof-avatar');
+        const updatesEditor = document.getElementById('updates-editor');
+        const lifeEditor = document.getElementById('life-editor');
+        const expEditor = document.getElementById('exp-editor');
+        const linksEditor = document.getElementById('links-editor');
+
+        function appendUpdateRow(item = { date: state.todayYm || '', text: '' }) {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2';
+          row.innerHTML = `
+            <input data-u="date" type="text" value="${escapeHtml(item.date)}" placeholder="2026.12" class="w-24 shrink-0 rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] tabular-nums outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            <input data-u="text" type="text" value="${escapeHtml(item.text)}" placeholder="发生了什么近况..." class="min-w-0 flex-1 rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            <button type="button" class="cursor-pointer px-1.5 text-stone-400 hover:text-red-600" title="删除">×</button>
+          `;
+          row.querySelector('button').addEventListener('click', () => row.remove());
+          updatesEditor.appendChild(row);
+        }
+
+        function appendLifeRow(item = { label: '', content: '' }) {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2';
+          row.innerHTML = `
+            <input data-l="label" type="text" value="${escapeHtml(item.label)}" placeholder="如：摄影" class="w-24 shrink-0 rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            <input data-l="content" type="text" value="${escapeHtml(item.content)}" placeholder="写写这个爱好..." class="min-w-0 flex-1 rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            <button type="button" class="cursor-pointer px-1.5 text-stone-400 hover:text-red-600" title="删除">×</button>
+          `;
+          row.querySelector('button').addEventListener('click', () => row.remove());
+          lifeEditor.appendChild(row);
+        }
+
+        function appendExpRow(item = { period: '', role: '', org: '', desc: '' }) {
+          const row = document.createElement('div');
+          row.className = 'space-y-2 rounded-md border border-[#ebe9e4] p-3.5 dark:border-[#262522]';
+          row.innerHTML = `
+            <div class="grid gap-2 sm:grid-cols-3">
+              <input data-e="period" type="text" value="${escapeHtml(item.period)}" placeholder="2024 — 至今" class="rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] tabular-nums outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              <input data-e="role" type="text" value="${escapeHtml(item.role)}" placeholder="角色/职位" class="rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              <input data-e="org" type="text" value="${escapeHtml(item.org)}" placeholder="团队/学校" class="rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            </div>
+            <div class="flex items-center gap-2">
+              <input data-e="desc" type="text" value="${escapeHtml(item.desc)}" placeholder="简短描述..." class="min-w-0 flex-1 rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[14px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+              <button type="button" class="cursor-pointer px-2 text-[13px] text-stone-400 hover:text-red-600">删除</button>
+            </div>
+          `;
+          row.querySelector('button').addEventListener('click', () => row.remove());
+          expEditor.appendChild(row);
+        }
+
+        function appendLinkRow(item = { label: '', href: '' }) {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2';
+          row.innerHTML = `
+            <input data-k="label" type="text" value="${escapeHtml(item.label)}" placeholder="名称（如 GitHub）" class="w-28 shrink-0 rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            <input data-k="href" type="text" value="${escapeHtml(item.href)}" placeholder="https://..." class="min-w-0 flex-1 rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
+            <button type="button" class="cursor-pointer px-1.5 text-stone-400 hover:text-red-600" title="删除">×</button>
+          `;
+          row.querySelector('button').addEventListener('click', () => row.remove());
+          linksEditor.appendChild(row);
+        }
+
+        function hydrateProfileForm() {
+          profAvatarPreview.src = prof.avatar;
+          profAvatarInput.value = prof.avatar;
+          document.getElementById('prof-name').value = prof.name || '';
+          document.getElementById('prof-english-name').value = prof.englishName || '';
+          document.getElementById('prof-city').value = prof.city || '';
+          document.getElementById('prof-email').value = prof.email || '';
+          document.getElementById('prof-short-bio').value = prof.shortBio || '';
+          document.getElementById('prof-intro').value = (prof.intro || []).join('\n\n');
+          document.getElementById('prof-toolbox').value = (prof.toolbox || []).join('\n');
+
+          updatesEditor.innerHTML = '';
+          (prof.updates || []).forEach(appendUpdateRow);
+
+          lifeEditor.innerHTML = '';
+          (prof.lifeRows || []).forEach(appendLifeRow);
+
+          expEditor.innerHTML = '';
+          (prof.experience || []).forEach(appendExpRow);
+
+          linksEditor.innerHTML = '';
+          (prof.links || []).forEach(appendLinkRow);
+        }
+
+        document.getElementById('add-update-row')?.addEventListener('click', () => appendUpdateRow());
+        document.getElementById('add-life-row')?.addEventListener('click', () => appendLifeRow());
+        document.getElementById('add-exp-row')?.addEventListener('click', () => appendExpRow());
+        document.getElementById('add-link-row')?.addEventListener('click', () => appendLinkRow());
+
+        document.getElementById('prof-avatar-upload')?.addEventListener('change', async (e) => {
+          const input = e.target;
+          const file = input.files?.[0];
+          if (!file) return;
+          try {
+            toast('正在上传头像...');
+            const url = await uploadImageFile(file);
+            profAvatarInput.value = url;
+            profAvatarPreview.src = url;
+            toast('头像已上传，点击底部保存生效');
+          } catch (err) {
+            toast(err.message);
+          } finally {
+            input.value = '';
+          }
+        });
+
+        document.getElementById('profile-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const updates = Array.from(updatesEditor.children)
+            .map((row) => ({
+              date: row.querySelector('[data-u="date"]').value.trim(),
+              text: row.querySelector('[data-u="text"]').value.trim(),
+            }))
+            .filter((x) => x.text);
+
+          const lifeRows = Array.from(lifeEditor.children)
+            .map((row) => ({
+              label: row.querySelector('[data-l="label"]').value.trim(),
+              content: row.querySelector('[data-l="content"]').value.trim(),
+            }))
+            .filter((x) => x.label || x.content);
+
+          const experience = Array.from(expEditor.children)
+            .map((row) => ({
+              period: row.querySelector('[data-e="period"]').value.trim(),
+              role: row.querySelector('[data-e="role"]').value.trim(),
+              org: row.querySelector('[data-e="org"]').value.trim(),
+              desc: row.querySelector('[data-e="desc"]').value.trim(),
+            }))
+            .filter((x) => x.role || x.org);
+
+          const links = Array.from(linksEditor.children)
+            .map((row) => ({
+              label: row.querySelector('[data-k="label"]').value.trim(),
+              href: row.querySelector('[data-k="href"]').value.trim(),
+            }))
+            .filter((x) => x.label && x.href);
+
+          const intro = document
+            .getElementById('prof-intro')
+            .value.split(/\n\s*\n/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          const toolbox = document
+            .getElementById('prof-toolbox')
+            .value.split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          const name = document.getElementById('prof-name').value.trim();
+
+          try {
+            const { profile } = await apiJson('/api/profile', {
+              method: 'PUT',
+              body: JSON.stringify({
+                name,
+                englishName: document.getElementById('prof-english-name').value.trim(),
+                avatar: profAvatarInput.value.trim(),
+                city: document.getElementById('prof-city').value.trim(),
+                email: document.getElementById('prof-email').value.trim(),
+                shortBio: document.getElementById('prof-short-bio').value.trim(),
+                siteTitle: `${name} — 个人主页`,
+                intro,
+                updates,
+                lifeRows,
+                experience,
+                links,
+                toolbox,
+              }),
+            });
+            state.profile = profile;
+            toast('个人资料已保存！');
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        // ===========================
+        // 5. PASSWORD CHANGE
+        // ===========================
+        document.getElementById('password-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const currentPassword = document.getElementById('pw-current').value;
+          const newPassword = document.getElementById('pw-new').value;
+          const confirm = document.getElementById('pw-confirm').value;
+          if (newPassword !== confirm) {
+            toast('两次输入的新密码不一致');
+            return;
+          }
+          try {
+            await apiJson('/api/auth/password', {
+              method: 'POST',
+              body: JSON.stringify({ currentPassword, newPassword }),
+            });
+            document.getElementById('pw-current').value = '';
+            document.getElementById('pw-new').value = '';
+            document.getElementById('pw-confirm').value = '';
+            toast('管理密码已更新');
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+
+        // ---- Initial Boot & Deep Linking ----
+        renderNotesList();
+        renderProjectsList();
+        renderPhotosGrid();
+        hydrateProfileForm();
+
+        const params = new URLSearchParams(window.location.search);
+        const targetTab = params.get('tab') || 'notes';
+        const isNew = params.get('new') === '1';
+        const editId = params.get('edit') ? Number(params.get('edit')) : null;
+
+        switchTab(
+          ['notes', 'projects', 'photos', 'profile', 'security'].includes(targetTab)
+            ? targetTab
+            : 'notes'
+        );
+
+        if (targetTab === 'notes') {
+          if (isNew) {
+            resetNoteEditor();
+          } else if (editId) {
+            const target = state.notes.find((n) => n.id === editId);
+            if (target) loadNoteIntoEditor(target);
+            else if (state.notes.length > 0) loadNoteIntoEditor(state.notes[0]);
+            else resetNoteEditor();
+          } else if (state.notes.length > 0) {
+            loadNoteIntoEditor(state.notes[0]);
+          } else {
+            resetNoteEditor();
+          }
+        } else if (state.notes.length > 0) {
+          loadNoteIntoEditor(state.notes[0]);
+        }
+
+        if (targetTab === 'projects') {
+          if (isNew) {
+            resetProjectEditor();
+          } else if (editId) {
+            const target = state.projects.find((p) => p.id === editId);
+            if (target) loadProjectIntoEditor(target);
+            else if (state.projects.length > 0) loadProjectIntoEditor(state.projects[0]);
+            else resetProjectEditor();
+          } else if (state.projects.length > 0) {
+            loadProjectIntoEditor(state.projects[0]);
+          } else {
+            resetProjectEditor();
+          }
+        } else if (state.projects.length > 0) {
+          loadProjectIntoEditor(state.projects[0]);
+        }
+      })();
+    </script>
+  )}
+</BaseLayout>

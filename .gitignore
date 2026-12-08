@@ -1,0 +1,25 @@
+# build output
+dist/
+
+# generated types & local wrangler state
+.astro/
+.wrangler/
+
+# dependencies
+node_modules/
+
+# legacy local sqlite / uploads
+data/
+
+# logs
+npm-debug.log*
+pnpm-debug.log*
+
+# environment variables & local Cloudflare secrets
+.env
+.env.production
+.dev.vars
+
+# macOS / Windows
+.DS_Store
+Thumbs.db

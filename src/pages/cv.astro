@@ -1,0 +1,119 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { getEnv, getProfile, listProjects } from '../lib/db';
+
+const env = getEnv(Astro.locals);
+const [profile, projects] = await Promise.all([
+  getProfile(env),
+  listProjects(env),
+]);
+---
+
+<BaseLayout title={`简历 — ${profile.name}`} description={`${profile.name} 的个人经历与作品集`}>
+  <div class="mx-auto max-w-[680px] px-5 py-12 sm:px-8 lg:py-16">
+    <div class="no-print mb-10 flex items-center justify-between text-[13px] text-stone-500 dark:text-stone-400">
+      <a href="/" class="inline-flex items-center gap-1 transition-colors hover:text-stone-900 dark:hover:text-stone-100">
+        <Icon name="chevron-left" class="h-3.5 w-3.5" />
+        <span>返回主页</span>
+      </a>
+
+      <div class="flex items-center gap-4">
+        <button
+          type="button"
+          onclick="window.print()"
+          class="text-link cursor-pointer text-stone-700 dark:text-stone-200"
+        >
+          打印 / 存为 PDF
+        </button>
+        <button
+          type="button"
+          data-theme-toggle
+          aria-label="切换明暗主题"
+          class="inline-flex h-6 w-6 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-100"
+        >
+          <span data-icon-sun class="hidden">
+            <Icon name="sun" class="h-3.5 w-3.5" />
+          </span>
+          <span data-icon-moon>
+            <Icon name="moon" class="h-3.5 w-3.5" />
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <article class="space-y-9">
+      <header class="border-b hairline pb-6">
+        <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div>
+            <h1 class="font-serif text-[32px] font-semibold leading-[1.35] tracking-wide text-stone-900 dark:text-stone-100">
+              {profile.name}
+              <span class="ml-2 text-base font-normal text-stone-400 dark:text-stone-500">
+                {profile.englishName}
+              </span>
+            </h1>
+            <p class="mt-1.5 text-[14.5px] text-stone-600 dark:text-stone-400">
+              {profile.shortBio}
+            </p>
+          </div>
+          <div class="text-[13px] text-stone-500 tabular-nums sm:text-right dark:text-stone-400">
+            <p>{profile.email}</p>
+            <p class="mt-0.5">{profile.city}</p>
+          </div>
+        </div>
+      </header>
+
+      <section>
+        <h2 class="text-[13px] font-medium tracking-[0.15em] text-stone-400 dark:text-stone-500">经历</h2>
+        <div class="mt-4 space-y-5">
+          {profile.experience.map((item) => (
+            <div class="grid gap-1 sm:grid-cols-[132px_1fr] sm:gap-6">
+              <span class="text-[13px] text-stone-400 tabular-nums sm:pt-0.5 dark:text-stone-500">
+                {item.period}
+              </span>
+              <div>
+                <p class="text-base font-medium text-stone-900 dark:text-stone-100">
+                  {item.role} · <span class="font-normal text-stone-600 dark:text-stone-400">{item.org}</span>
+                </p>
+                <p class="mt-1 text-[14.5px] leading-[1.75] text-stone-600 dark:text-stone-400">
+                  {item.desc}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section class="border-t hairline pt-7">
+        <h2 class="text-[13px] font-medium tracking-[0.15em] text-stone-400 dark:text-stone-500">代表作品</h2>
+        <div class="mt-4 space-y-4">
+          {projects.map((project) => (
+            <div class="grid gap-1 sm:grid-cols-[132px_1fr] sm:gap-6">
+              <span class="text-[13px] text-stone-400 tabular-nums sm:pt-0.5 dark:text-stone-500">
+                {project.year}
+              </span>
+              <div>
+                <p class="text-base font-medium text-stone-900 dark:text-stone-100">
+                  {project.title}
+                  <span class="ml-2 text-[13px] font-normal text-stone-400 dark:text-stone-500">
+                    {project.stack}
+                  </span>
+                </p>
+                <p class="mt-1 text-[14.5px] leading-[1.75] text-stone-600 dark:text-stone-400">
+                  {project.summary}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section class="border-t hairline pt-7">
+        <h2 class="text-[13px] font-medium tracking-[0.15em] text-stone-400 dark:text-stone-500">常用工具</h2>
+        <p class="mt-3 text-[13px] leading-relaxed text-stone-600 dark:text-stone-400">
+          {profile.toolbox.join(' · ')}
+        </p>
+      </section>
+    </article>
+  </div>
+</BaseLayout>

@@ -1,0 +1,123 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Icon from '../../components/Icon.astro';
+import { getEnv, getProfile, getProjectBySlug } from '../../lib/db';
+import { renderMarkdown } from '../../lib/markdown';
+import { isAuthenticated } from '../../lib/auth';
+
+const env = getEnv(Astro.locals);
+const slug = Astro.params.id || '';
+const [profile, project, isAdmin] = await Promise.all([
+  getProfile(env),
+  getProjectBySlug(env, slug),
+  isAuthenticated(env, Astro.cookies),
+]);
+
+if (!project) {
+  Astro.response.status = 404;
+}
+
+const contentHtml = project ? renderMarkdown(project.body) : '';
+---
+
+<BaseLayout
+  title={project ? `${project.title} — ${profile.name}` : `未找到作品 — ${profile.name}`}
+  description={project ? project.summary : profile.siteDescription}
+>
+  <div class="mx-auto max-w-[660px] px-5 py-12 sm:px-8 lg:py-20">
+    <div class="no-print mb-12 flex items-center justify-between text-[13px] text-stone-500 dark:text-stone-400">
+      <a href="/#projects" class="inline-flex items-center gap-1 transition-colors hover:text-stone-900 dark:hover:text-stone-100">
+        <Icon name="chevron-left" class="h-3.5 w-3.5" />
+        <span>返回作品</span>
+      </a>
+
+      <div class="flex items-center gap-4">
+        {isAdmin && project && (
+          <a
+            href={`/admin?tab=projects&edit=${project.id}`}
+            class="transition-colors hover:text-[#8f4f2d] dark:hover:text-[#d89b74]"
+          >
+            编辑作品
+          </a>
+        )}
+        <button
+          type="button"
+          data-theme-toggle
+          aria-label="切换明暗主题"
+          class="inline-flex h-6 w-6 cursor-pointer items-center justify-center text-stone-400 transition-colors hover:text-stone-900 dark:text-stone-500 dark:hover:text-stone-100"
+        >
+          <span data-icon-sun class="hidden">
+            <Icon name="sun" class="h-3.5 w-3.5" />
+          </span>
+          <span data-icon-moon>
+            <Icon name="moon" class="h-3.5 w-3.5" />
+          </span>
+        </button>
+      </div>
+    </div>
+
+    {!project ? (
+      <div class="py-12">
+        <h1 class="font-serif text-[26px] font-semibold text-stone-900 dark:text-stone-100">
+          没有找到这个作品
+        </h1>
+        <p class="mt-3 text-[15.5px] text-stone-500 dark:text-stone-400">
+          它可能已被删除或更改了访问路径。
+        </p>
+        <a href="/#projects" class="text-link mt-6 inline-block text-[14.5px]">
+          ← 返回作品列表
+        </a>
+      </div>
+    ) : (
+      <>
+        <header>
+          <div class="flex items-baseline justify-between gap-4">
+            <h1 class="font-serif text-[32px] font-semibold leading-[1.35] tracking-wide text-stone-900 dark:text-stone-100">
+              {project.title}
+            </h1>
+            <span class="text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
+              {project.year}
+            </span>
+          </div>
+
+          {project.summary && (
+            <p class="mt-3 text-[17px] leading-[1.9] text-stone-600 dark:text-stone-300">
+              {project.summary}
+            </p>
+          )}
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-y hairline py-3 text-[13px]">
+            <span class="text-stone-400 dark:text-stone-500">{project.stack}</span>
+            <div class="flex items-center gap-4 text-stone-600 dark:text-stone-300">
+              {project.demoUrl && (
+                <a href={project.demoUrl} target="_blank" rel="noopener noreferrer" class="text-link">
+                  在线体验 ↗
+                </a>
+              )}
+              {project.githubUrl && (
+                <a href={project.githubUrl} target="_blank" rel="noopener noreferrer" class="text-link">
+                  源码仓库
+                </a>
+              )}
+            </div>
+          </div>
+
+          {project.cover && (
+            <figure class="mt-8 overflow-hidden rounded-[3px] bg-stone-100 dark:bg-stone-900">
+              <img src={project.cover} alt={project.title} class="aspect-[3/2] w-full object-cover" />
+            </figure>
+          )}
+        </header>
+
+        <article
+          class="prose prose-stone prose-editorial mt-10 max-w-none dark:prose-invert"
+          set:html={contentHtml}
+        />
+
+        <footer class="no-print mt-14 border-t hairline pt-6 text-[13px] text-stone-500 dark:text-stone-400">
+          <a href="/#projects" class="text-link">← 回到主页</a>
+        </footer>
+      </>
+    )}
+  </div>
+</BaseLayout>
