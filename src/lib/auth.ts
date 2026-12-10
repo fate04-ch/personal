@@ -9,7 +9,7 @@ import {
 } from './db';
 
 export const SESSION_COOKIE = 'hp_session';
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24; // 1 day
 const PASSWORD_KEY = 'admin_password_hash';
 const PBKDF2_ITERATIONS = 100_000;
 
