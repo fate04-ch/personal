@@ -77,6 +77,7 @@ export interface PhotoRecord {
   date: string;
   note: string;
   src: string;
+  images: string[];
   sortOrder: number;
   createdAt: string;
 }
@@ -195,6 +196,7 @@ export async function ensureDb(env: CloudflareEnv): Promise<D1Database> {
             date TEXT NOT NULL,
             note TEXT NOT NULL DEFAULT '',
             src TEXT NOT NULL,
+            images TEXT NOT NULL DEFAULT '[]',
             sort_order INTEGER NOT NULL DEFAULT 10,
             created_at TEXT NOT NULL
           )
@@ -206,6 +208,20 @@ export async function ensureDb(env: CloudflareEnv): Promise<D1Database> {
           )
         `),
       ]);
+
+      // Non-destructive upgrade for existing production D1 databases created before photo groups
+      const photoCols = await db.prepare('PRAGMA table_info(photos)').all<{ name: string }>();
+      const hasImagesCol = (photoCols.results || []).some((col) => col.name === 'images');
+      if (!hasImagesCol) {
+        try {
+          await db.prepare(`ALTER TABLE photos ADD COLUMN images TEXT NOT NULL DEFAULT '[]'`).run();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (!msg.toLowerCase().includes('duplicate column')) {
+            throw err;
+          }
+        }
+      }
 
       const seeded = await db
         .prepare('SELECT value FROM settings WHERE key = ?')
@@ -395,10 +411,10 @@ async function seedInitialData(db: D1Database): Promise<void> {
     statements.push(
       db
         .prepare(
-          `INSERT INTO photos (title, place, date, note, src, sort_order, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO photos (title, place, date, note, src, images, sort_order, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .bind(photo.title, photo.place, photo.date, photo.note, photo.src, idx + 1, now)
+        .bind(photo.title, photo.place, photo.date, photo.note, photo.src, JSON.stringify([photo.src]), idx + 1, now)
     );
   });
 
@@ -724,14 +740,46 @@ export async function deleteProject(env: CloudflareEnv, id: number): Promise<boo
 
 /* ---------- Photos CRUD ---------- */
 
+function parsePhotoImages(rawImages: unknown, fallbackSrc: string): string[] {
+  const cleanSrc = fallbackSrc.trim();
+  if (typeof rawImages === 'string' && rawImages.trim()) {
+    try {
+      const parsed = JSON.parse(rawImages);
+      if (Array.isArray(parsed)) {
+        const list = parsed
+          .map((item) => (typeof item === 'string' ? item.trim() : ''))
+          .filter(Boolean);
+        if (list.length > 0) return list;
+      }
+    } catch {
+      // ignore invalid JSON and fallback to single src
+    }
+  }
+  return cleanSrc ? [cleanSrc] : [];
+}
+
+function normalizePhotoImages(images?: string[], fallbackSrc?: string): string[] {
+  if (Array.isArray(images)) {
+    const cleaned = images
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+  const single = (fallbackSrc || '').trim();
+  return single ? [single] : [];
+}
+
 function mapPhotoRow(row: Record<string, unknown>): PhotoRecord {
+  const fallbackSrc = String(row.src || '').trim();
+  const images = parsePhotoImages(row.images, fallbackSrc);
   return {
     id: Number(row.id),
     title: String(row.title),
     place: String(row.place),
     date: String(row.date),
     note: String(row.note),
-    src: String(row.src),
+    src: images[0] || fallbackSrc,
+    images,
     sortOrder: Number(row.sort_order),
     createdAt: String(row.created_at),
   };
@@ -756,11 +804,17 @@ export interface PhotoInput {
   place?: string;
   date?: string;
   note?: string;
-  src: string;
+  src?: string;
+  images?: string[];
   sortOrder?: number;
 }
 
 export async function createPhoto(env: CloudflareEnv, input: PhotoInput): Promise<PhotoRecord> {
+  const images = normalizePhotoImages(input.images, input.src);
+  if (images.length === 0) {
+    throw new Error('请至少上传一张照片');
+  }
+
   const db = await ensureDb(env);
   const minRow = await db
     .prepare('SELECT MIN(sort_order) AS min_order FROM photos')
@@ -769,15 +823,16 @@ export async function createPhoto(env: CloudflareEnv, input: PhotoInput): Promis
 
   const result = await db
     .prepare(
-      `INSERT INTO photos (title, place, date, note, src, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO photos (title, place, date, note, src, images, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       input.title.trim(),
       (input.place || '').trim(),
       (input.date || currentYearMonth()).trim(),
       (input.note || '').trim(),
-      input.src.trim(),
+      images[0],
+      JSON.stringify(images),
       input.sortOrder !== undefined ? Number(input.sortOrder) : defaultOrder,
       nowIso()
     )
@@ -795,17 +850,29 @@ export async function updatePhoto(
   const existing = await getPhotoById(env, id);
   if (!existing) return null;
 
+  let nextImages = existing.images;
+  if (input.images !== undefined) {
+    nextImages = normalizePhotoImages(input.images);
+    if (nextImages.length === 0) {
+      throw new Error('每组随拍至少保留一张照片');
+    }
+  } else if (input.src !== undefined && input.src.trim()) {
+    const cleanSrc = input.src.trim();
+    nextImages = existing.images.length > 1 ? [cleanSrc, ...existing.images.slice(1)] : [cleanSrc];
+  }
+
   const db = await ensureDb(env);
   await db
     .prepare(
-      `UPDATE photos SET title = ?, place = ?, date = ?, note = ?, src = ?, sort_order = ? WHERE id = ?`
+      `UPDATE photos SET title = ?, place = ?, date = ?, note = ?, src = ?, images = ?, sort_order = ? WHERE id = ?`
     )
     .bind(
       (input.title ?? existing.title).trim(),
       (input.place ?? existing.place).trim(),
       (input.date ?? existing.date).trim(),
       (input.note ?? existing.note).trim(),
-      (input.src ?? existing.src).trim(),
+      nextImages[0],
+      JSON.stringify(nextImages),
       input.sortOrder !== undefined ? Number(input.sortOrder) : existing.sortOrder,
       id
     )

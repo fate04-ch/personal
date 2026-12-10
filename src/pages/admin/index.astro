@@ -524,32 +524,43 @@ const serializedPayload = initialPayload
           </div>
         </section>
 
-        <!-- TAB 3: PHOTOS (随拍相册) -->
+        <!-- TAB 3: PHOTOS (随拍相册 · 支持单张与组图，无文件大小限制) -->
         <section data-tab-panel="photos" class="hidden space-y-10">
-          <!-- Upload New Photo Form -->
+          <!-- Upload New Photo Group Form -->
           <div class="rounded-lg border hairline bg-white/75 p-5 sm:p-7 dark:bg-[#171715]">
-            <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">
-              上传新随拍
-            </h2>
-            <form id="photo-add-form" class="mt-5 grid gap-5 lg:grid-cols-[260px_1fr]">
-              <div>
-                <label class="flex aspect-[3/2] cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[4px] border border-dashed border-[#d4d1c9] bg-[#fcfcfa] text-[13px] text-stone-500 transition hover:border-stone-500 dark:border-[#33322e] dark:bg-[#121211] dark:text-stone-400">
-                  <img id="new-photo-preview" src="" alt="" class="hidden h-full w-full object-cover" />
-                  <span id="new-photo-placeholder" class="px-4 text-center">点击选择本地照片（JPG / PNG / WebP）</span>
-                  <input type="file" accept="image/*" id="new-photo-file" class="hidden" />
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 class="font-serif text-[20px] font-semibold text-stone-900 dark:text-stone-100">
+                发布新随拍（支持一组多张）
+              </h2>
+              <span class="text-[12.5px] text-stone-400 dark:text-stone-500">
+                支持一次多选原图，大文件自动分片上传，不限体积
+              </span>
+            </div>
+
+            <form id="photo-add-form" class="mt-5 grid gap-5 lg:grid-cols-[310px_1fr]">
+              <div class="space-y-3">
+                <label class="flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-[4px] border border-dashed border-[#d4d1c9] bg-[#fcfcfa] px-4 py-5 text-center text-[13px] text-stone-500 transition hover:border-stone-500 dark:border-[#33322e] dark:bg-[#121211] dark:text-stone-400">
+                  <span id="new-photo-placeholder" class="leading-relaxed">
+                    点击选择一张或一组照片（可多选，可分批追加）<br />
+                    <span class="text-[12px] text-stone-400 dark:text-stone-500">JPG / PNG / WebP / GIF / AVIF / HEIC · 不限大小</span>
+                  </span>
+                  <input type="file" accept="image/*" multiple id="new-photo-file" class="hidden" />
                 </label>
-                <input type="hidden" id="new-photo-src" value="" />
+
+                <p id="new-photo-progress" class="hidden text-[12.5px] text-[#8f4f2d] tabular-nums dark:text-[#d89b74]"></p>
+
+                <div id="new-photo-list" class="hidden grid grid-cols-3 gap-2"></div>
               </div>
 
               <div class="space-y-3.5">
                 <div class="grid gap-3 sm:grid-cols-3">
                   <div>
-                    <label class="block text-[13px] text-stone-400 dark:text-stone-500">照片标题 *</label>
+                    <label class="block text-[13px] text-stone-400 dark:text-stone-500">组图 / 照片标题 *</label>
                     <input
                       id="new-photo-title"
                       type="text"
                       required
-                      placeholder="如：西湖边散步"
+                      placeholder="如：秋日北科大银杏"
                       class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
                     />
                   </div>
@@ -558,7 +569,7 @@ const serializedPayload = initialPayload
                     <input
                       id="new-photo-place"
                       type="text"
-                      placeholder="如：杭州"
+                      placeholder="如：北京"
                       class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-1.5 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
                     />
                   </div>
@@ -574,31 +585,35 @@ const serializedPayload = initialPayload
                 </div>
 
                 <div>
-                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">照片说明（大图预览时显示）</label>
+                  <label class="block text-[13px] text-stone-400 dark:text-stone-500">说明文字（点开大图预览时显示）</label>
                   <textarea
                     id="new-photo-note"
-                    rows="2"
-                    placeholder="简单记一下当时的光线或心情..."
+                    rows="3"
+                    placeholder="简单记一下这组照片的时间、光线或心情..."
                     class="mt-1 w-full rounded-md border border-[#e3e1db] bg-[#fcfcfa] px-3 py-2 text-[14px] text-stone-800 outline-none focus:border-stone-600 dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200"
                   ></textarea>
                 </div>
 
-                <div class="flex justify-end">
+                <div class="flex items-center justify-between gap-3 pt-1">
+                  <span id="new-photo-count-hint" class="text-[12.5px] text-stone-400 tabular-nums dark:text-stone-500">
+                    暂未选择照片
+                  </span>
                   <button
                     type="submit"
-                    class="cursor-pointer rounded-md bg-stone-900 px-5 py-2 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
+                    id="new-photo-submit"
+                    class="cursor-pointer rounded-md bg-stone-900 px-5 py-2 text-[14px] font-medium text-stone-50 transition hover:bg-stone-800 disabled:opacity-50 dark:bg-stone-100 dark:text-stone-900 dark:hover:bg-white"
                   >
-                    添加到随拍
+                    发布到随拍
                   </button>
                 </div>
               </div>
             </form>
           </div>
 
-          <!-- Existing Photos Grid -->
+          <!-- Existing Photo Groups Grid -->
           <div>
             <h3 class="mb-4 text-[13px] font-medium tracking-[0.12em] text-stone-400 dark:text-stone-500">
-              当前随拍（<span id="photos-count">0</span>）
+              当前随拍（<span id="photos-count">0</span> 组）
             </h3>
             <div id="photos-grid" class="grid gap-5 sm:grid-cols-2"></div>
           </div>
@@ -767,15 +782,81 @@ const serializedPayload = initialPayload
           return data;
         }
 
-        async function uploadImageFile(file) {
-          const fd = new FormData();
-          fd.append('file', file);
-          const res = await fetch('/api/upload', { method: 'POST', body: fd });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
-            throw new Error(data.error || '图片上传失败');
+        const DIRECT_UPLOAD_THRESHOLD = 8 * 1024 * 1024; // <= 8MB direct; > 8MB R2 multipart chunked (unlimited size)
+        const MULTIPART_CHUNK_SIZE = 6 * 1024 * 1024; // 6MB per part (R2 minimum non-final part size is 5MB)
+
+        async function uploadImageFile(file, onProgress) {
+          if (!file || file.size === 0) {
+            throw new Error('请选择有效的图片文件');
           }
-          return data.url;
+
+          if (file.size <= DIRECT_UPLOAD_THRESHOLD) {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await fetch('/api/upload', { method: 'POST', body: fd });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || '图片上传失败');
+            }
+            if (typeof onProgress === 'function') onProgress(100);
+            return data.url;
+          }
+
+          // Large file path: R2 Multipart Chunked Upload (zero file size limit)
+          const startData = await apiJson('/api/upload/multipart/start', {
+            method: 'POST',
+            body: JSON.stringify({
+              filename: file.name || 'image.jpg',
+              contentType: file.type || '',
+            }),
+          });
+
+          const { key, uploadId } = startData;
+          const totalParts = Math.ceil(file.size / MULTIPART_CHUNK_SIZE);
+          const uploadedParts = [];
+
+          try {
+            for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
+              const start = (partNumber - 1) * MULTIPART_CHUNK_SIZE;
+              const end = Math.min(start + MULTIPART_CHUNK_SIZE, file.size);
+              const chunk = file.slice(start, end);
+
+              const partRes = await fetch(
+                `/api/upload/multipart/part?key=${encodeURIComponent(key)}&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`,
+                {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/octet-stream' },
+                  body: chunk,
+                }
+              );
+              const partData = await partRes.json().catch(() => ({}));
+              if (!partRes.ok) {
+                throw new Error(partData.error || `第 ${partNumber} 分片上传失败`);
+              }
+
+              uploadedParts.push({
+                partNumber: partData.partNumber,
+                etag: partData.etag,
+              });
+
+              if (typeof onProgress === 'function') {
+                onProgress(Math.round((partNumber / totalParts) * 100));
+              }
+            }
+
+            const completed = await apiJson('/api/upload/multipart/complete', {
+              method: 'POST',
+              body: JSON.stringify({ key, uploadId, parts: uploadedParts }),
+            });
+            return completed.url;
+          } catch (err) {
+            await fetch('/api/upload/multipart/abort', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key, uploadId }),
+            }).catch(() => {});
+            throw err;
+          }
         }
 
         function escapeHtml(str) {
@@ -1234,42 +1315,157 @@ const serializedPayload = initialPayload
         });
 
         // ===========================
-        // 3. PHOTOS MANAGER
+        // 3. PHOTOS GROUP MANAGER
         // ===========================
         const photosGridEl = document.getElementById('photos-grid');
         const photosCountEl = document.getElementById('photos-count');
         const newPhotoFile = document.getElementById('new-photo-file');
-        const newPhotoPreview = document.getElementById('new-photo-preview');
-        const newPhotoPlaceholder = document.getElementById('new-photo-placeholder');
-        const newPhotoSrc = document.getElementById('new-photo-src');
+        const newPhotoListEl = document.getElementById('new-photo-list');
+        const newPhotoProgressEl = document.getElementById('new-photo-progress');
+        const newPhotoCountHintEl = document.getElementById('new-photo-count-hint');
+        const newPhotoSubmitBtn = document.getElementById('new-photo-submit');
         const newPhotoTitle = document.getElementById('new-photo-title');
         const newPhotoPlace = document.getElementById('new-photo-place');
         const newPhotoDate = document.getElementById('new-photo-date');
         const newPhotoNote = document.getElementById('new-photo-note');
 
+        let stagedNewImages = [];
+        let isUploadingNewGroup = false;
+
         if (newPhotoDate) newPhotoDate.value = state.todayYm || '';
+
+        function getPhotoImages(ph) {
+          if (Array.isArray(ph.images) && ph.images.length > 0) return ph.images;
+          return ph.src ? [ph.src] : [];
+        }
+
+        function renderStagedNewImages() {
+          if (!newPhotoListEl || !newPhotoCountHintEl) return;
+          if (stagedNewImages.length === 0) {
+            newPhotoListEl.innerHTML = '';
+            newPhotoListEl.classList.add('hidden');
+            newPhotoCountHintEl.textContent = '暂未选择照片';
+            return;
+          }
+
+          newPhotoListEl.classList.remove('hidden');
+          newPhotoCountHintEl.textContent = `已上传 ${stagedNewImages.length} 张（第一张将作为主页封面）`;
+          newPhotoListEl.innerHTML = stagedNewImages
+            .map(
+              (url, idx) => `
+              <div class="group relative overflow-hidden rounded-[3px] border hairline bg-stone-100 dark:bg-stone-900">
+                <img src="${escapeHtml(url)}" alt="待发布照片 ${idx + 1}" class="aspect-[3/2] w-full object-cover" />
+                ${
+                  idx === 0
+                    ? '<span class="absolute top-1 left-1 rounded-[2px] bg-black/62 px-1.5 py-0.5 text-[10px] text-stone-100">封面</span>'
+                    : ''
+                }
+                <div class="flex items-center justify-between bg-[#fcfcfa] px-1.5 py-1 text-[11px] text-stone-500 dark:bg-[#121211] dark:text-stone-400">
+                  <div class="flex items-center gap-1">
+                    ${
+                      idx > 0
+                        ? `<button type="button" data-new-move-left="${idx}" class="cursor-pointer hover:text-stone-900 dark:hover:text-stone-100" title="左移">←</button>`
+                        : ''
+                    }
+                    ${
+                      idx < stagedNewImages.length - 1
+                        ? `<button type="button" data-new-move-right="${idx}" class="cursor-pointer hover:text-stone-900 dark:hover:text-stone-100" title="右移">→</button>`
+                        : ''
+                    }
+                    ${
+                      idx > 0
+                        ? `<button type="button" data-new-set-cover="${idx}" class="cursor-pointer hover:text-[#8f4f2d] dark:hover:text-[#d89b74]" title="设为封面">封面</button>`
+                        : ''
+                    }
+                  </div>
+                  <button type="button" data-new-remove="${idx}" class="cursor-pointer text-red-600 hover:text-red-700 dark:text-red-400" title="移除">×</button>
+                </div>
+              </div>`
+            )
+            .join('');
+
+          newPhotoListEl.querySelectorAll('[data-new-move-left]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-new-move-left'));
+              if (i <= 0) return;
+              [stagedNewImages[i - 1], stagedNewImages[i]] = [stagedNewImages[i], stagedNewImages[i - 1]];
+              renderStagedNewImages();
+            });
+          });
+
+          newPhotoListEl.querySelectorAll('[data-new-move-right]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-new-move-right'));
+              if (i >= stagedNewImages.length - 1) return;
+              [stagedNewImages[i], stagedNewImages[i + 1]] = [stagedNewImages[i + 1], stagedNewImages[i]];
+              renderStagedNewImages();
+            });
+          });
+
+          newPhotoListEl.querySelectorAll('[data-new-set-cover]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-new-set-cover'));
+              if (i <= 0 || i >= stagedNewImages.length) return;
+              const [picked] = stagedNewImages.splice(i, 1);
+              stagedNewImages.unshift(picked);
+              renderStagedNewImages();
+            });
+          });
+
+          newPhotoListEl.querySelectorAll('[data-new-remove]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = Number(btn.getAttribute('data-new-remove'));
+              stagedNewImages.splice(i, 1);
+              renderStagedNewImages();
+            });
+          });
+        }
 
         newPhotoFile?.addEventListener('change', async (e) => {
           const input = e.target;
-          const file = input.files?.[0];
-          if (!file) return;
+          const files = Array.from(input.files || []);
+          if (files.length === 0) return;
+
+          isUploadingNewGroup = true;
+          if (newPhotoSubmitBtn) newPhotoSubmitBtn.setAttribute('disabled', 'true');
+          newPhotoProgressEl?.classList.remove('hidden');
+
+          let successCount = 0;
           try {
-            toast('正在上传照片...');
-            const url = await uploadImageFile(file);
-            newPhotoSrc.value = url;
-            newPhotoPreview.src = url;
-            newPhotoPreview.classList.remove('hidden');
-            newPhotoPlaceholder.classList.add('hidden');
-            toast('照片已上传，填写标题后点添加即可');
+            for (let idx = 0; idx < files.length; idx++) {
+              const file = files[idx];
+              const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+              if (newPhotoProgressEl) {
+                newPhotoProgressEl.textContent = `正在上传第 ${idx + 1} / ${files.length} 张（${sizeMb} MB）...`;
+              }
+              const url = await uploadImageFile(file, (pct) => {
+                if (newPhotoProgressEl) {
+                  newPhotoProgressEl.textContent = `正在上传第 ${idx + 1} / ${files.length} 张（${sizeMb} MB · ${pct}%）...`;
+                }
+              });
+              stagedNewImages.push(url);
+              successCount += 1;
+              renderStagedNewImages();
+            }
+            toast(`已上传 ${successCount} 张照片，填写标题后点发布即可`);
           } catch (err) {
             toast(err.message);
+          } finally {
+            isUploadingNewGroup = false;
+            if (newPhotoSubmitBtn) newPhotoSubmitBtn.removeAttribute('disabled');
+            newPhotoProgressEl?.classList.add('hidden');
+            input.value = '';
           }
         });
 
         document.getElementById('photo-add-form')?.addEventListener('submit', async (e) => {
           e.preventDefault();
-          if (!newPhotoSrc.value) {
-            toast('请先选择要上传的照片');
+          if (isUploadingNewGroup) {
+            toast('照片仍在上传中，请稍候...');
+            return;
+          }
+          if (stagedNewImages.length === 0) {
+            toast('请先选择至少一张照片');
             return;
           }
           try {
@@ -1280,19 +1476,19 @@ const serializedPayload = initialPayload
                 place: newPhotoPlace.value,
                 date: newPhotoDate.value,
                 note: newPhotoNote.value,
-                src: newPhotoSrc.value,
+                src: stagedNewImages[0],
+                images: stagedNewImages,
               }),
             });
             state.photos.unshift(photo);
-            newPhotoSrc.value = '';
+            stagedNewImages = [];
             newPhotoFile.value = '';
             newPhotoTitle.value = '';
             newPhotoPlace.value = '';
             newPhotoNote.value = '';
-            newPhotoPreview.classList.add('hidden');
-            newPhotoPlaceholder.classList.remove('hidden');
+            renderStagedNewImages();
             renderPhotosGrid();
-            toast('随拍已发布到主页！');
+            toast(`随拍已发布（共 ${getPhotoImages(photo).length} 张）！`);
           } catch (err) {
             toast(err.message);
           }
@@ -1306,10 +1502,64 @@ const serializedPayload = initialPayload
             return;
           }
           photosGridEl.innerHTML = state.photos
-            .map(
-              (ph) => `
+            .map((ph) => {
+              const imgs = getPhotoImages(ph);
+              const cover = imgs[0] || ph.src;
+              return `
               <div class="rounded-lg border hairline bg-white/75 p-4 dark:bg-[#171715]" data-photo-card="${ph.id}">
-                <img src="${escapeHtml(ph.src)}" alt="${escapeHtml(ph.title)}" class="aspect-[3/2] w-full rounded-[3px] object-cover bg-stone-100 dark:bg-stone-900" />
+                <div class="relative overflow-hidden rounded-[3px] bg-stone-100 dark:bg-stone-900">
+                  <img src="${escapeHtml(cover)}" alt="${escapeHtml(ph.title)}" class="aspect-[3/2] w-full object-cover" />
+                  <span class="absolute right-2 bottom-2 rounded-[2px] bg-black/58 px-2 py-0.5 text-[11.5px] text-stone-100 tabular-nums">
+                    共 ${imgs.length} 张
+                  </span>
+                </div>
+
+                <!-- Group thumbnails strip + add more button -->
+                <div class="mt-3">
+                  <div class="mb-2 flex items-center justify-between gap-2 text-[12px] text-stone-400 dark:text-stone-500">
+                    <span>组内照片（第 1 张为封面）</span>
+                    <label class="cursor-pointer text-stone-600 transition-colors hover:text-[#8f4f2d] dark:text-stone-300 dark:hover:text-[#d89b74]">
+                      <span>+ 追加照片</span>
+                      <input type="file" accept="image/*" multiple data-ph-add-files="${ph.id}" class="hidden" />
+                    </label>
+                  </div>
+                  <p data-ph-upload-status="${ph.id}" class="mb-2 hidden text-[12px] text-[#8f4f2d] tabular-nums dark:text-[#d89b74]"></p>
+                  <div class="grid grid-cols-4 gap-1.5">
+                    ${imgs
+                      .map(
+                        (imgUrl, idx) => `
+                        <div class="relative overflow-hidden rounded-[2px] border hairline bg-stone-100 dark:bg-stone-900">
+                          <img src="${escapeHtml(imgUrl)}" alt="" class="aspect-[3/2] w-full object-cover" />
+                          ${
+                            idx === 0
+                              ? '<span class="absolute top-0.5 left-0.5 rounded-[2px] bg-black/62 px-1 text-[9.5px] text-stone-100">封面</span>'
+                              : ''
+                          }
+                          <div class="flex items-center justify-between bg-[#fcfcfa] px-1 py-0.5 text-[10.5px] text-stone-500 dark:bg-[#121211] dark:text-stone-400">
+                            <div class="flex items-center gap-1">
+                              ${
+                                idx > 0
+                                  ? `<button type="button" data-ph-img-left="${ph.id}:${idx}" class="cursor-pointer hover:text-stone-900 dark:hover:text-stone-100" title="左移">←</button>`
+                                  : ''
+                              }
+                              ${
+                                idx < imgs.length - 1
+                                  ? `<button type="button" data-ph-img-right="${ph.id}:${idx}" class="cursor-pointer hover:text-stone-900 dark:hover:text-stone-100" title="右移">→</button>`
+                                  : ''
+                              }
+                            </div>
+                            ${
+                              imgs.length > 1
+                                ? `<button type="button" data-ph-img-del="${ph.id}:${idx}" class="cursor-pointer text-red-600 hover:text-red-700 dark:text-red-400" title="移除这张">×</button>`
+                                : ''
+                            }
+                          </div>
+                        </div>`
+                      )
+                      .join('')}
+                  </div>
+                </div>
+
                 <div class="mt-3 space-y-2">
                   <input type="text" data-ph-field="title" value="${escapeHtml(ph.title)}" placeholder="标题" class="w-full rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1 text-[14px] text-stone-800 outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-200" />
                   <div class="grid grid-cols-2 gap-2">
@@ -1318,19 +1568,127 @@ const serializedPayload = initialPayload
                   </div>
                   <textarea rows="2" data-ph-field="note" placeholder="配文说明" class="w-full rounded border border-[#e3e1db] bg-[#fcfcfa] px-2.5 py-1.5 text-[13.5px] text-stone-700 outline-none dark:border-[#2b2a27] dark:bg-[#121211] dark:text-stone-300">${escapeHtml(ph.note)}</textarea>
                   <div class="flex items-center justify-between pt-1 text-[13px]">
-                    <button type="button" data-ph-delete="${ph.id}" class="cursor-pointer text-red-600 hover:text-red-700 dark:text-red-400">删除</button>
-                    <button type="button" data-ph-save="${ph.id}" class="cursor-pointer rounded bg-stone-900 px-3 py-1 text-stone-50 hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900">保存说明</button>
+                    <button type="button" data-ph-delete="${ph.id}" class="cursor-pointer text-red-600 hover:text-red-700 dark:text-red-400">删除整组</button>
+                    <button type="button" data-ph-save="${ph.id}" class="cursor-pointer rounded bg-stone-900 px-3 py-1 text-stone-50 hover:bg-stone-800 dark:bg-stone-100 dark:text-stone-900">保存修改</button>
                   </div>
                 </div>
-              </div>`
-            )
+              </div>`;
+            })
             .join('');
+
+          async function persistCardImages(id, nextImages, successMsg) {
+            const card = photosGridEl.querySelector(`[data-photo-card="${id}"]`);
+            const title = card ? card.querySelector('[data-ph-field="title"]').value : undefined;
+            const place = card ? card.querySelector('[data-ph-field="place"]').value : undefined;
+            const date = card ? card.querySelector('[data-ph-field="date"]').value : undefined;
+            const note = card ? card.querySelector('[data-ph-field="note"]').value : undefined;
+            const { photo } = await apiJson(`/api/photos/${id}`, {
+              method: 'PUT',
+              body: JSON.stringify({ title, place, date, note, images: nextImages }),
+            });
+            state.photos = state.photos.map((x) => (x.id === id ? photo : x));
+            renderPhotosGrid();
+            if (successMsg) toast(successMsg);
+          }
+
+          photosGridEl.querySelectorAll('[data-ph-add-files]').forEach((input) => {
+            input.addEventListener('change', async (e) => {
+              const id = Number(input.getAttribute('data-ph-add-files'));
+              const files = Array.from(e.target.files || []);
+              if (files.length === 0) return;
+              const current = state.photos.find((x) => x.id === id);
+              if (!current) return;
+
+              const statusEl = photosGridEl.querySelector(`[data-ph-upload-status="${id}"]`);
+              statusEl?.classList.remove('hidden');
+
+              const nextImages = [...getPhotoImages(current)];
+              try {
+                for (let idx = 0; idx < files.length; idx++) {
+                  const file = files[idx];
+                  const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+                  if (statusEl) {
+                    statusEl.textContent = `正在追加第 ${idx + 1} / ${files.length} 张（${sizeMb} MB）...`;
+                  }
+                  const url = await uploadImageFile(file, (pct) => {
+                    if (statusEl) {
+                      statusEl.textContent = `正在追加第 ${idx + 1} / ${files.length} 张（${sizeMb} MB · ${pct}%）...`;
+                    }
+                  });
+                  nextImages.push(url);
+                }
+                await persistCardImages(id, nextImages, `已追加 ${files.length} 张照片`);
+              } catch (err) {
+                toast(err.message);
+                statusEl?.classList.add('hidden');
+              } finally {
+                input.value = '';
+              }
+            });
+          });
+
+          photosGridEl.querySelectorAll('[data-ph-img-left]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const [idStr, idxStr] = (btn.getAttribute('data-ph-img-left') || '').split(':');
+              const id = Number(idStr);
+              const idx = Number(idxStr);
+              const current = state.photos.find((x) => x.id === id);
+              if (!current || idx <= 0) return;
+              const nextImages = [...getPhotoImages(current)];
+              [nextImages[idx - 1], nextImages[idx]] = [nextImages[idx], nextImages[idx - 1]];
+              try {
+                await persistCardImages(id, nextImages, idx === 1 ? '已设为新封面' : '已调整顺序');
+              } catch (err) {
+                toast(err.message);
+              }
+            });
+          });
+
+          photosGridEl.querySelectorAll('[data-ph-img-right]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const [idStr, idxStr] = (btn.getAttribute('data-ph-img-right') || '').split(':');
+              const id = Number(idStr);
+              const idx = Number(idxStr);
+              const current = state.photos.find((x) => x.id === id);
+              if (!current) return;
+              const nextImages = [...getPhotoImages(current)];
+              if (idx >= nextImages.length - 1) return;
+              [nextImages[idx], nextImages[idx + 1]] = [nextImages[idx + 1], nextImages[idx]];
+              try {
+                await persistCardImages(id, nextImages, '已调整顺序');
+              } catch (err) {
+                toast(err.message);
+              }
+            });
+          });
+
+          photosGridEl.querySelectorAll('[data-ph-img-del]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const [idStr, idxStr] = (btn.getAttribute('data-ph-img-del') || '').split(':');
+              const id = Number(idStr);
+              const idx = Number(idxStr);
+              const current = state.photos.find((x) => x.id === id);
+              if (!current) return;
+              const nextImages = [...getPhotoImages(current)];
+              if (nextImages.length <= 1) {
+                toast('每组至少保留一张照片，如需全部移除请点“删除整组”');
+                return;
+              }
+              nextImages.splice(idx, 1);
+              try {
+                await persistCardImages(id, nextImages, '已移除该张照片');
+              } catch (err) {
+                toast(err.message);
+              }
+            });
+          });
 
           photosGridEl.querySelectorAll('[data-ph-save]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const id = Number(btn.getAttribute('data-ph-save'));
+              const current = state.photos.find((x) => x.id === id);
               const card = photosGridEl.querySelector(`[data-photo-card="${id}"]`);
-              if (!card) return;
+              if (!card || !current) return;
               const title = card.querySelector('[data-ph-field="title"]').value;
               const place = card.querySelector('[data-ph-field="place"]').value;
               const date = card.querySelector('[data-ph-field="date"]').value;
@@ -1338,10 +1696,10 @@ const serializedPayload = initialPayload
               try {
                 const { photo } = await apiJson(`/api/photos/${id}`, {
                   method: 'PUT',
-                  body: JSON.stringify({ title, place, date, note }),
+                  body: JSON.stringify({ title, place, date, note, images: getPhotoImages(current) }),
                 });
                 state.photos = state.photos.map((x) => (x.id === id ? photo : x));
-                toast('照片信息已保存');
+                toast('随拍信息已保存');
               } catch (err) {
                 toast(err.message);
               }
@@ -1351,12 +1709,12 @@ const serializedPayload = initialPayload
           photosGridEl.querySelectorAll('[data-ph-delete]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const id = Number(btn.getAttribute('data-ph-delete'));
-              if (!window.confirm('确定删除这张随拍吗？')) return;
+              if (!window.confirm('确定删除这组随拍吗？')) return;
               try {
                 await apiJson(`/api/photos/${id}`, { method: 'DELETE' });
                 state.photos = state.photos.filter((x) => x.id !== id);
                 renderPhotosGrid();
-                toast('照片已删除');
+                toast('随拍已删除');
               } catch (err) {
                 toast(err.message);
               }

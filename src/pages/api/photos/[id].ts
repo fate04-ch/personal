@@ -16,6 +16,7 @@ export const PUT: APIRoute = async ({ params, request, cookies, locals }) => {
       date?: string;
       note?: string;
       src?: string;
+      images?: string[];
       sortOrder?: number;
     };
 

@@ -197,7 +197,7 @@ const categories = ['全部', ...(dynamicCategories.length > 0 ? dynamicCategori
               )}
             </div>
             <span class="text-[13px] text-stone-400 dark:text-stone-500">
-              点开可看大图
+              点开可看大图与组图
             </span>
           </div>
 
@@ -207,35 +207,45 @@ const categories = ['全部', ...(dynamicCategories.length > 0 ? dynamicCategori
             </p>
           ) : (
             <div class="mt-6 grid gap-x-5 gap-y-7 sm:grid-cols-2">
-              {photos.map((photo, index) => (
-                <figure class="group">
-                  <button
-                    type="button"
-                    data-gallery-item={index}
-                    data-photo-src={photo.src}
-                    data-photo-title={photo.title}
-                    data-photo-place={photo.place}
-                    data-photo-date={photo.date}
-                    data-photo-note={photo.note}
-                    class="block w-full cursor-pointer overflow-hidden rounded-[3px] bg-stone-100 text-left dark:bg-stone-900"
-                  >
-                    <img
-                      src={photo.src}
-                      alt={photo.title}
-                      loading="lazy"
-                      class="aspect-[3/2] w-full object-cover transition duration-500 ease-out group-hover:scale-[1.02]"
-                    />
-                  </button>
-                  <figcaption class="mt-2.5 flex items-baseline justify-between gap-2">
-                    <span class="text-[14.5px] text-stone-800 dark:text-stone-200">
-                      {photo.title}
-                    </span>
-                    <span class="shrink-0 text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
-                      {[photo.place, photo.date].filter(Boolean).join(' · ')}
-                    </span>
-                  </figcaption>
-                </figure>
-              ))}
+              {photos.map((photo, index) => {
+                const groupImages = photo.images && photo.images.length > 0 ? photo.images : [photo.src];
+                const coverSrc = groupImages[0] || photo.src;
+                return (
+                  <figure class="group">
+                    <button
+                      type="button"
+                      data-gallery-item={index}
+                      data-photo-src={coverSrc}
+                      data-photo-images={JSON.stringify(groupImages)}
+                      data-photo-title={photo.title}
+                      data-photo-place={photo.place}
+                      data-photo-date={photo.date}
+                      data-photo-note={photo.note}
+                      class="relative block w-full cursor-pointer overflow-hidden rounded-[3px] bg-stone-100 text-left dark:bg-stone-900"
+                    >
+                      <img
+                        src={coverSrc}
+                        alt={photo.title}
+                        loading="lazy"
+                        class="aspect-[3/2] w-full object-cover transition duration-500 ease-out group-hover:scale-[1.02]"
+                      />
+                      {groupImages.length > 1 && (
+                        <span class="pointer-events-none absolute right-2.5 bottom-2.5 rounded-[2px] bg-black/52 px-2 py-0.5 text-[11.5px] tracking-wide text-stone-100/95 tabular-nums backdrop-blur-[2px]">
+                          {groupImages.length} 张
+                        </span>
+                      )}
+                    </button>
+                    <figcaption class="mt-2.5 flex items-baseline justify-between gap-2">
+                      <span class="text-[14.5px] text-stone-800 dark:text-stone-200">
+                        {photo.title}
+                      </span>
+                      <span class="shrink-0 text-[13px] text-stone-400 tabular-nums dark:text-stone-500">
+                        {[photo.place, photo.date].filter(Boolean).join(' · ')}
+                      </span>
+                    </figcaption>
+                  </figure>
+                );
+              })}
             </div>
           )}
         </section>
@@ -375,31 +385,54 @@ const categories = ['全部', ...(dynamicCategories.length > 0 ? dynamicCategori
     </div>
   </div>
 
-  <!-- Minimal Darkroom Photo Lightbox -->
+  <!-- Minimal Darkroom Photo Lightbox (supports single photo & multi-photo groups) -->
   <div
     id="gallery-lightbox"
     role="dialog"
     aria-modal="true"
     aria-labelledby="lightbox-title"
-    class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/82 p-4 backdrop-blur-xs sm:p-8"
+    class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/86 p-4 backdrop-blur-xs sm:p-8"
   >
-    <div class="relative w-full max-w-3xl">
-      <button
-        type="button"
-        id="lightbox-close"
-        aria-label="关闭大图"
-        class="absolute -top-10 right-0 inline-flex cursor-pointer items-center gap-1 text-[13px] text-stone-300 transition-colors hover:text-white"
-      >
-        <span>关闭</span>
-        <Icon name="close" class="h-4 w-4" />
-      </button>
+    <div class="relative w-full max-w-4xl">
+      <div class="mb-3 flex items-center justify-between text-[13px] text-stone-300">
+        <span id="lightbox-counter" class="hidden tabular-nums text-stone-400"></span>
+        <button
+          type="button"
+          id="lightbox-close"
+          aria-label="关闭大图"
+          class="ml-auto inline-flex cursor-pointer items-center gap-1 text-[13px] text-stone-300 transition-colors hover:text-white"
+        >
+          <span>关闭</span>
+          <Icon name="close" class="h-4 w-4" />
+        </button>
+      </div>
 
-      <img
-        id="lightbox-img"
-        src=""
-        alt=""
-        class="max-h-[72vh] w-full rounded-[3px] object-contain bg-stone-950"
-      />
+      <div id="lightbox-stage" class="relative flex items-center justify-center">
+        <button
+          type="button"
+          id="lightbox-prev"
+          aria-label="上一张"
+          class="hidden absolute left-2 z-10 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-black/45 text-stone-200 transition hover:bg-black/75 hover:text-white sm:left-3"
+        >
+          <Icon name="chevron-left" class="h-5 w-5" />
+        </button>
+
+        <img
+          id="lightbox-img"
+          src=""
+          alt=""
+          class="max-h-[68vh] w-full rounded-[3px] bg-stone-950 object-contain select-none"
+        />
+
+        <button
+          type="button"
+          id="lightbox-next"
+          aria-label="下一张"
+          class="hidden absolute right-2 z-10 inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-black/45 text-stone-200 transition hover:bg-black/75 hover:text-white sm:right-3"
+        >
+          <Icon name="chevron-right" class="h-5 w-5" />
+        </button>
+      </div>
 
       <div class="mt-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
         <div>
@@ -408,6 +441,12 @@ const categories = ['全部', ...(dynamicCategories.length > 0 ? dynamicCategori
         </div>
         <span id="lightbox-meta" class="shrink-0 text-[13px] text-stone-500 tabular-nums"></span>
       </div>
+
+      <div
+        id="lightbox-thumbs"
+        class="mt-4 hidden items-center gap-2 overflow-x-auto pb-1"
+        aria-label="组图缩略图"
+      ></div>
     </div>
   </div>
 
@@ -439,47 +478,156 @@ const categories = ['全部', ...(dynamicCategories.length > 0 ? dynamicCategori
         });
       });
 
-      // 2. Darkroom photo lightbox
+      // 2. Darkroom photo lightbox (supports single photo & multi-photo groups)
       const lightbox = document.getElementById('gallery-lightbox');
       const lightboxClose = document.getElementById('lightbox-close');
       const lightboxImg = document.getElementById('lightbox-img');
+      const lightboxStage = document.getElementById('lightbox-stage');
+      const lightboxPrev = document.getElementById('lightbox-prev');
+      const lightboxNext = document.getElementById('lightbox-next');
+      const lightboxCounter = document.getElementById('lightbox-counter');
+      const lightboxThumbs = document.getElementById('lightbox-thumbs');
       const lightboxTitle = document.getElementById('lightbox-title');
       const lightboxNote = document.getElementById('lightbox-note');
       const lightboxMeta = document.getElementById('lightbox-meta');
+
+      let activeImages = [];
+      let activeIndex = 0;
+      let activeTitle = '';
+
+      const renderLightboxSlide = () => {
+        if (!lightboxImg || activeImages.length === 0) return;
+        const src = activeImages[activeIndex] || '';
+        lightboxImg.setAttribute('src', src);
+        lightboxImg.setAttribute(
+          'alt',
+          activeImages.length > 1 ? `${activeTitle}（${activeIndex + 1}/${activeImages.length}）` : activeTitle
+        );
+
+        const hasMultiple = activeImages.length > 1;
+        lightboxPrev?.classList.toggle('hidden', !hasMultiple);
+        lightboxNext?.classList.toggle('hidden', !hasMultiple);
+
+        if (lightboxCounter) {
+          lightboxCounter.textContent = hasMultiple ? `${activeIndex + 1} / ${activeImages.length}` : '';
+          lightboxCounter.classList.toggle('hidden', !hasMultiple);
+        }
+
+        if (lightboxThumbs) {
+          lightboxThumbs.classList.toggle('hidden', !hasMultiple);
+          lightboxThumbs.classList.toggle('flex', hasMultiple);
+          lightboxThumbs.querySelectorAll('[data-thumb-index]').forEach((btn) => {
+            const idx = Number(btn.getAttribute('data-thumb-index'));
+            const isCurrent = idx === activeIndex;
+            btn.className = isCurrent
+              ? 'h-12 w-16 shrink-0 cursor-pointer overflow-hidden rounded-[2px] ring-2 ring-stone-100 opacity-100 transition'
+              : 'h-12 w-16 shrink-0 cursor-pointer overflow-hidden rounded-[2px] opacity-45 hover:opacity-80 transition';
+          });
+        }
+      };
+
+      const stepLightbox = (delta) => {
+        if (activeImages.length <= 1) return;
+        activeIndex = (activeIndex + delta + activeImages.length) % activeImages.length;
+        renderLightboxSlide();
+      };
 
       const closeLightbox = () => {
         if (!lightbox) return;
         lightbox.classList.add('hidden');
         lightbox.classList.remove('flex');
         document.body.style.overflow = '';
+        activeImages = [];
+        activeIndex = 0;
       };
 
       document.querySelectorAll('[data-gallery-item]').forEach((item) => {
         item.addEventListener('click', () => {
           if (!lightbox || !lightboxImg) return;
-          const title = item.getAttribute('data-photo-title') || '';
-          lightboxImg.setAttribute('src', item.getAttribute('data-photo-src') || '');
-          lightboxImg.setAttribute('alt', title);
-          if (lightboxTitle) lightboxTitle.textContent = title;
+          activeTitle = item.getAttribute('data-photo-title') || '';
+          let parsedImages = [];
+          try {
+            const raw = item.getAttribute('data-photo-images');
+            const arr = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(arr)) parsedImages = arr.filter(Boolean);
+          } catch {
+            parsedImages = [];
+          }
+          if (parsedImages.length === 0) {
+            const fallback = item.getAttribute('data-photo-src') || '';
+            if (fallback) parsedImages = [fallback];
+          }
+          activeImages = parsedImages;
+          activeIndex = 0;
+
+          if (lightboxTitle) lightboxTitle.textContent = activeTitle;
           if (lightboxNote) lightboxNote.textContent = item.getAttribute('data-photo-note') || '';
           if (lightboxMeta) {
             const p = item.getAttribute('data-photo-place') || '';
             const d = item.getAttribute('data-photo-date') || '';
             lightboxMeta.textContent = [p, d].filter(Boolean).join(' · ');
           }
+
+          if (lightboxThumbs) {
+            lightboxThumbs.innerHTML = '';
+            if (activeImages.length > 1) {
+              activeImages.forEach((imgUrl, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.setAttribute('data-thumb-index', String(idx));
+                btn.setAttribute('aria-label', `查看第 ${idx + 1} 张`);
+                const thumbImg = document.createElement('img');
+                thumbImg.src = imgUrl;
+                thumbImg.alt = `${activeTitle} 缩略图 ${idx + 1}`;
+                thumbImg.className = 'h-full w-full object-cover';
+                btn.appendChild(thumbImg);
+                btn.addEventListener('click', () => {
+                  activeIndex = idx;
+                  renderLightboxSlide();
+                });
+                lightboxThumbs.appendChild(btn);
+              });
+            }
+          }
+
+          renderLightboxSlide();
           lightbox.classList.remove('hidden');
           lightbox.classList.add('flex');
           document.body.style.overflow = 'hidden';
         });
       });
 
+      lightboxPrev?.addEventListener('click', () => stepLightbox(-1));
+      lightboxNext?.addEventListener('click', () => stepLightbox(1));
       lightboxClose?.addEventListener('click', closeLightbox);
       lightbox?.addEventListener('click', (e) => {
         if (e.target === lightbox) closeLightbox();
       });
       document.addEventListener('keydown', (e) => {
+        if (!lightbox || lightbox.classList.contains('hidden')) return;
         if (e.key === 'Escape') closeLightbox();
+        else if (e.key === 'ArrowLeft') stepLightbox(-1);
+        else if (e.key === 'ArrowRight') stepLightbox(1);
       });
+
+      let touchStartX = 0;
+      lightboxStage?.addEventListener(
+        'touchstart',
+        (e) => {
+          touchStartX = e.changedTouches[0]?.clientX || 0;
+        },
+        { passive: true }
+      );
+      lightboxStage?.addEventListener(
+        'touchend',
+        (e) => {
+          const dx = (e.changedTouches[0]?.clientX || 0) - touchStartX;
+          if (Math.abs(dx) > 40) {
+            stepLightbox(dx > 0 ? -1 : 1);
+          }
+        },
+        { passive: true }
+      );
 
       // 3. Deterministic sidebar ScrollSpy
       const navLinks = Array.from(document.querySelectorAll('[data-nav-link]'));

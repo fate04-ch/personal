@@ -17,6 +17,9 @@ export const GET: APIRoute = async ({ params, locals }) => {
   if (image.etag) {
     headers.set('ETag', image.etag);
   }
+  if (typeof image.size === 'number') {
+    headers.set('Content-Length', String(image.size));
+  }
 
   return new Response(image.body, {
     status: 200,

@@ -18,11 +18,18 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       date?: string;
       note?: string;
       src?: string;
+      images?: string[];
       sortOrder?: number;
     };
 
-    if (!body?.title?.trim() || !body?.src?.trim()) {
-      return jsonResponse({ error: '请填写照片标题并上传图片' }, 400);
+    const images = Array.isArray(body?.images)
+      ? body.images.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)
+      : body?.src?.trim()
+        ? [body.src.trim()]
+        : [];
+
+    if (!body?.title?.trim() || images.length === 0) {
+      return jsonResponse({ error: '请填写照片标题并至少上传一张图片' }, 400);
     }
 
     const photo = await createPhoto(env, {
@@ -30,7 +37,8 @@ export const POST: APIRoute = async ({ request, cookies, locals }) => {
       place: body.place,
       date: body.date,
       note: body.note,
-      src: body.src,
+      src: images[0],
+      images,
       sortOrder: body.sortOrder,
     });
 
